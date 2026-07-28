@@ -188,21 +188,21 @@
         </div>
 
         <div class="table-container">
-          <table class="retro-table">
+          <table class="retro-table" id="leaderboardTable">
             <thead>
               <tr>
-                <th>Player</th>
-                <th>Wins</th>
-                <th>Losses</th>
-                <th>Win Rate</th>
-                <th>Streak (Max)</th>
-                <th>Avg VPs</th>
-                <th>Avg Misc</th>
-                <th>Avg Settlements</th>
-                <th>Avg Cities</th>
-                <th>Avg Metro</th>
-                <th>Road %</th>
-                <th>Placements</th>
+                <th class="sortable" data-sort-col="name" title="Click to sort">Player <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="wins" title="Click to sort">Wins <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="losses" title="Click to sort">Losses <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="winRate" title="Click to sort">Win Rate <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="streak" title="Click to sort">Streak (Max) <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="avgVps" title="Click to sort">Avg VPs <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="avgMiscPoints" title="Click to sort">Avg Misc <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="avgSettlements" title="Click to sort">Avg Settlements <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="avgCities" title="Click to sort">Avg Cities <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="avgMetropolises" title="Click to sort">Avg Metro <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="longestRoadRate" title="Click to sort">Road % <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="placements" title="Click to sort">Placements <span class="sort-icon">↕</span></th>
               </tr>
             </thead>
             <tbody id="leaderboardBody">

@@ -536,6 +536,44 @@ input[type="date"]:focus {
   color: var(--color-wood);
 }
 
+.retro-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  white-space: nowrap;
+}
+
+.retro-table th.sortable:hover {
+  background-color: var(--color-gold, #e0a93b);
+  color: var(--color-wood, #2c1a0e);
+}
+
+.retro-table th.sortable.sorted-asc,
+.retro-table th.sortable.sorted-desc {
+  background-color: var(--color-clay, #c0392b);
+  color: #ffffff;
+}
+
+.retro-table th .sort-icon {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 0.85em;
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+
+.retro-table th.sortable:hover .sort-icon {
+  opacity: 0.85;
+}
+
+.retro-table th.sortable.sorted-asc .sort-icon,
+.retro-table th.sortable.sorted-desc .sort-icon {
+  opacity: 1;
+  font-weight: bold;
+  color: #ffffff;
+}
+
 .retro-table tr:nth-child(even) {
   background-color: var(--color-parchment);
 }

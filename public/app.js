@@ -3,6 +3,11 @@ let playersList = [];
 let currentUser = null;
 let matchesList = [];
 let latestCrowns = [];
+let currentLeaderboardStats = [];
+let sortState = {
+  column: null,
+  direction: 'none'
+};
 
 // Axial coordinates list for standard spiral hex board layout
 const hexCoords = [
@@ -26,6 +31,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   await initAuth();
   await fetchPlayers();
   setupDivisionSelect();
+  setupLeaderboardSortListeners();
   await updateDashboard();
   renderLineage('4'); // Initialize with 4-player division
 
@@ -220,48 +226,218 @@ async function updateDashboard() {
   renderHexBoard(playersList);
 }
 
+function getStatNumericValue(val) {
+  if (val === null || val === undefined || val === '-') return null;
+  if (typeof val === 'string') {
+    val = val.replace('%', '');
+  }
+  const num = parseFloat(val);
+  return isNaN(num) ? null : num;
+}
+
+function compareStatValues(valA, valB, dir) {
+  const numA = getStatNumericValue(valA);
+  const numB = getStatNumericValue(valB);
+
+  if (numA === null && numB === null) return 0;
+  if (numA === null) return 1;
+  if (numB === null) return -1;
+
+  const diff = numA - numB;
+  return dir === 'desc' ? -diff : diff;
+}
+
+function sortLeaderboardData(stats, col, dir) {
+  if (!col || dir === 'none' || !stats || stats.length === 0) {
+    return [...stats];
+  }
+
+  return [...stats].sort((a, b) => {
+    let result = 0;
+    switch (col) {
+      case 'name': {
+        const nameA = a.name || '';
+        const nameB = b.name || '';
+        result = nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+        if (dir === 'desc') result = -result;
+        break;
+      }
+      case 'wins':
+        result = compareStatValues(a.totalWins, b.totalWins, dir);
+        break;
+      case 'losses':
+        result = compareStatValues(a.totalLosses, b.totalLosses, dir);
+        break;
+      case 'winRate':
+        result = compareStatValues(a.winRate, b.winRate, dir);
+        break;
+      case 'streak': {
+        const curA = a.currentStreak || 0;
+        const curB = b.currentStreak || 0;
+        if (curA !== curB) {
+          result = compareStatValues(curA, curB, dir);
+        } else {
+          result = compareStatValues(a.maxStreak || 0, b.maxStreak || 0, dir);
+        }
+        break;
+      }
+      case 'avgVps':
+        result = compareStatValues(a.avgVps, b.avgVps, dir);
+        break;
+      case 'avgMiscPoints':
+        result = compareStatValues(a.avgMiscPoints, b.avgMiscPoints, dir);
+        break;
+      case 'avgSettlements':
+        result = compareStatValues(a.avgSettlements, b.avgSettlements, dir);
+        break;
+      case 'avgCities':
+        result = compareStatValues(a.avgCities, b.avgCities, dir);
+        break;
+      case 'avgMetropolises':
+        result = compareStatValues(a.avgMetropolises, b.avgMetropolises, dir);
+        break;
+      case 'longestRoadRate':
+        result = compareStatValues(a.longestRoadRate, b.longestRoadRate, dir);
+        break;
+      case 'placements': {
+        for (let p = 1; p <= 6; p++) {
+          const countA = (a.placements && a.placements[p]) || 0;
+          const countB = (b.placements && b.placements[p]) || 0;
+          if (countA !== countB) {
+            result = compareStatValues(countA, countB, dir);
+            break;
+          }
+        }
+        break;
+      }
+      default:
+        result = 0;
+    }
+    return result;
+  });
+}
+
+function handleSortClick(colKey) {
+  if (sortState.column !== colKey) {
+    sortState.column = colKey;
+    sortState.direction = colKey === 'name' ? 'asc' : 'desc';
+  } else {
+    if (colKey === 'name') {
+      if (sortState.direction === 'asc') {
+        sortState.direction = 'desc';
+      } else if (sortState.direction === 'desc') {
+        sortState.direction = 'none';
+        sortState.column = null;
+      } else {
+        sortState.direction = 'asc';
+      }
+    } else {
+      if (sortState.direction === 'desc') {
+        sortState.direction = 'asc';
+      } else if (sortState.direction === 'asc') {
+        sortState.direction = 'none';
+        sortState.column = null;
+      } else {
+        sortState.direction = 'desc';
+      }
+    }
+  }
+  updateSortHeadersUI();
+  displayLeaderboardRows();
+}
+
+function updateSortHeadersUI() {
+  const headers = document.querySelectorAll('#leaderboardTable th.sortable');
+  headers.forEach(th => {
+    const colKey = th.getAttribute('data-sort-col');
+    const icon = th.querySelector('.sort-icon');
+
+    if (colKey === sortState.column && sortState.direction !== 'none') {
+      if (sortState.direction === 'asc') {
+        th.classList.add('sorted-asc');
+        th.classList.remove('sorted-desc');
+        if (icon) icon.textContent = '▲';
+        th.setAttribute('aria-sort', 'ascending');
+      } else {
+        th.classList.add('sorted-desc');
+        th.classList.remove('sorted-asc');
+        if (icon) icon.textContent = '▼';
+        th.setAttribute('aria-sort', 'descending');
+      }
+    } else {
+      th.classList.remove('sorted-asc', 'sorted-desc');
+      if (icon) icon.textContent = '↕';
+      th.setAttribute('aria-sort', 'none');
+    }
+  });
+}
+
+function displayLeaderboardRows() {
+  const tbody = document.getElementById('leaderboardBody');
+  if (!tbody) return;
+
+  if (!currentLeaderboardStats || currentLeaderboardStats.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="12">No matches recorded yet.</td></tr>';
+    return;
+  }
+
+  const sortedData = sortLeaderboardData(currentLeaderboardStats, sortState.column, sortState.direction);
+
+  tbody.innerHTML = '';
+  sortedData.forEach(player => {
+    const tr = document.createElement('tr');
+    const winRatePct = (player.winRate * 100).toFixed(1) + '%';
+    const placementStr = Object.entries(player.placements || {})
+      .filter(([place, count]) => count > 0)
+      .map(([place, count]) => `${place}${getOrdinal(parseInt(place))}: ${count}`)
+      .join(', ');
+
+    tr.innerHTML = `
+        <td><strong>${escapeHtml(player.name)}</strong></td>
+        <td>${player.totalWins}</td>
+        <td>${player.totalLosses}</td>
+        <td>${winRatePct}</td>
+        <td>${player.currentStreak} (${player.maxStreak})</td>
+        <td>${player.avgVps}</td>
+        <td>${player.avgMiscPoints}</td>
+        <td>${player.avgSettlements}</td>
+        <td>${player.avgCities}</td>
+        <td>${player.avgMetropolises}</td>
+        <td>${player.longestRoadRate}</td>
+        <td><small>${placementStr || 'None'}</small></td>
+      `;
+    tbody.appendChild(tr);
+  });
+}
+
+function setupLeaderboardSortListeners() {
+  const leaderboardTable = document.getElementById('leaderboardTable');
+  if (!leaderboardTable) return;
+  const headers = leaderboardTable.querySelectorAll('th.sortable');
+  headers.forEach(th => {
+    th.addEventListener('click', () => {
+      const colKey = th.getAttribute('data-sort-col');
+      if (colKey) {
+        handleSortClick(colKey);
+      }
+    });
+  });
+}
+
 async function renderLeaderboard() {
   const endpoint = activeTab === 'global' ? '/api/stats' : `/api/stats/${activeTab}`;
   const tbody = document.getElementById('leaderboardBody');
-  tbody.innerHTML = '<tr><td colspan="11">Loading stats...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="12">Loading stats...</td></tr>';
 
   try {
     const res = await fetch(endpoint);
     const data = await res.json();
-    const stats = data.playerStats;
+    currentLeaderboardStats = data.playerStats || [];
 
-    tbody.innerHTML = '';
-    if (!stats || stats.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="13">No matches recorded yet.</td></tr>';
-      return;
-    }
-
-    stats.forEach(player => {
-      const tr = document.createElement('tr');
-      const winRatePct = (player.winRate * 100).toFixed(1) + '%';
-      const placementStr = Object.entries(player.placements)
-        .filter(([place, count]) => count > 0)
-        .map(([place, count]) => `${place}${getOrdinal(parseInt(place))}: ${count}`)
-        .join(', ');
-
-      tr.innerHTML = `
-          <td><strong>${escapeHtml(player.name)}</strong></td>
-          <td>${player.totalWins}</td>
-          <td>${player.totalLosses}</td>
-          <td>${winRatePct}</td>
-          <td>${player.currentStreak} (${player.maxStreak})</td>
-          <td>${player.avgVps}</td>
-          <td>${player.avgMiscPoints}</td>
-          <td>${player.avgSettlements}</td>
-          <td>${player.avgCities}</td>
-          <td>${player.avgMetropolises}</td>
-          <td>${player.longestRoadRate}</td>
-          <td><small>${placementStr || 'None'}</small></td>
-        `;
-      tbody.appendChild(tr);
-    });
+    updateSortHeadersUI();
+    displayLeaderboardRows();
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="13">Error loading leaderboards.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="12">Error loading leaderboards.</td></tr>';
   }
 }
 
