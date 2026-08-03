@@ -469,13 +469,13 @@ async function renderCrownsAndLineage() {
       const wonMatches = matchesList.filter(m => m.placements[0] && m.placements[0].playerName === playerName);
       wonMatches.sort((a, b) => new Date(b.playedAt) - new Date(a.playedAt));
       for (const m of wonMatches) {
-        const photo = galleryImages.find(img => img.matchId === m.id);
+        const photo = galleryImages.find(img => img.matchId === m.id && !img.boardPhoto);
         if (photo) return photo.imageUrl;
       }
       const playedMatches = matchesList.filter(m => m.placements.some(p => p.playerName === playerName));
       playedMatches.sort((a, b) => new Date(b.playedAt) - new Date(a.playedAt));
       for (const m of playedMatches) {
-        const photo = galleryImages.find(img => img.matchId === m.id);
+        const photo = galleryImages.find(img => img.matchId === m.id && !img.boardPhoto);
         if (photo) return photo.imageUrl;
       }
       return '';
@@ -865,7 +865,7 @@ function renderHexBoard(players) {
 async function renderMatchHistory() {
   const tbody = document.getElementById('matchHistoryBody');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="5">Loading match history...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="6">Loading match history...</td></tr>';
 
   try {
     const res = await fetch('/api/matches');
@@ -874,7 +874,7 @@ async function renderMatchHistory() {
 
     tbody.innerHTML = '';
     if (!matchesList || matchesList.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5">No matches played yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6">No matches played yet.</td></tr>';
       return;
     }
 
@@ -906,8 +906,8 @@ async function renderMatchHistory() {
         })
         .join('<br>');
 
-      // Find photos linked to this match
-      const linkedPhotos = galleryImages.filter(img => img.matchId === match.id);
+      // Find photos linked to this match (excluding board photos)
+      const linkedPhotos = galleryImages.filter(img => img.matchId === match.id && !img.boardPhoto);
       let photosTdHtml = '';
       if (linkedPhotos.length > 0) {
         photosTdHtml = `
@@ -923,16 +923,37 @@ async function renderMatchHistory() {
         `;
       }
 
+      // Find board photo linked to this match
+      const boardPhoto = galleryImages.find(img => img.matchId === match.id && img.boardPhoto === true);
+      let boardTdHtml = '';
+      if (boardPhoto) {
+        boardTdHtml = `
+          <div class="board-thumb-container">
+            <a href="${boardPhoto.imageUrl}" target="_blank" title="View full board image">
+              <img src="${boardPhoto.imageUrl}" alt="Board" class="board-thumb-img">
+            </a>
+            <button class="board-replace-btn" data-match-id="${match.id}" title="Replace board image">✏️</button>
+          </div>
+        `;
+      } else {
+        boardTdHtml = `
+          <button class="match-photo-btn add-photo board-upload-btn" data-match-id="${match.id}">
+            + Board
+          </button>
+        `;
+      }
+
       tr.innerHTML = `
         <td>${dateStr}</td>
         <td>${match.division}-Player</td>
         <td><strong>${escapeHtml(winnerName)}</strong></td>
         <td style="text-align: left;"><small>${placementsStr}</small></td>
         <td>${photosTdHtml}</td>
+        <td>${boardTdHtml}</td>
       `;
 
       // Bind photo button event
-      const photoBtn = tr.querySelector('.match-photo-btn');
+      const photoBtn = tr.querySelector('.match-photo-btn:not(.board-upload-btn)');
       if (photoBtn) {
         photoBtn.addEventListener('click', () => {
           if (linkedPhotos.length > 0) {
@@ -943,10 +964,26 @@ async function renderMatchHistory() {
         });
       }
 
+      // Bind board upload button
+      const boardUploadBtn = tr.querySelector('.board-upload-btn');
+      if (boardUploadBtn) {
+        boardUploadBtn.addEventListener('click', () => {
+          uploadBoardPhotoForMatch(match.id);
+        });
+      }
+
+      // Bind board replace button
+      const boardReplaceBtn = tr.querySelector('.board-replace-btn');
+      if (boardReplaceBtn) {
+        boardReplaceBtn.addEventListener('click', () => {
+          uploadBoardPhotoForMatch(match.id);
+        });
+      }
+
       tbody.appendChild(tr);
     });
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="5">Error loading match history.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6">Error loading match history.</td></tr>';
   }
 }
 
@@ -1167,7 +1204,10 @@ function renderSlider() {
   slider.innerHTML = '';
   dotsContainer.innerHTML = '';
 
-  if (galleryImages.length === 0) {
+  // Filter out board photos from the main gallery slider
+  const sliderImages = galleryImages.filter(img => !img.boardPhoto);
+
+  if (sliderImages.length === 0) {
     slider.innerHTML = `
       <div class="gallery-slide-placeholder">
         <p>No memories logged yet. Add the first picture below!</p>
@@ -1177,11 +1217,11 @@ function renderSlider() {
   }
 
   // Cap currentSlideIndex inside valid bounds
-  if (currentSlideIndex >= galleryImages.length) {
-    currentSlideIndex = Math.max(0, galleryImages.length - 1);
+  if (currentSlideIndex >= sliderImages.length) {
+    currentSlideIndex = Math.max(0, sliderImages.length - 1);
   }
 
-  galleryImages.forEach((img, idx) => {
+  sliderImages.forEach((img, idx) => {
     const slide = document.createElement('div');
     slide.className = `gallery-slide ${idx === currentSlideIndex ? 'active' : ''}`;
 
@@ -1314,6 +1354,50 @@ function openMatchPhotosModal(matchId) {
   }
 
   modal.classList.add('active');
+}
+
+function uploadBoardPhotoForMatch(matchId) {
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    try {
+      const base64 = await readFileAsBase64(file);
+
+      // Get match date for the board photo
+      const match = matchesList.find(m => m.id === matchId);
+      const date = match ? match.playedAt.split('T')[0] : new Date().toISOString().split('T')[0];
+
+      const payload = {
+        image: base64,
+        date: date,
+        description: 'Board photo',
+        matchId: matchId,
+        boardPhoto: true
+      };
+
+      const res = await fetch('/api/gallery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || 'Server error uploading board image');
+      }
+
+      await fetchGalleryImages();
+      await renderMatchHistory();
+    } catch (err) {
+      console.error(err);
+      alert(`Error uploading board photo: ${err.message}`);
+    }
+  });
+  fileInput.click();
 }
 
 function uploadPhotoForMatch(matchId) {

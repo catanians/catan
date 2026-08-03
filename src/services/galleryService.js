@@ -25,7 +25,7 @@ const galleryService = {
     });
   },
 
-  async createImage(imageInput, date, description = '', matchId = null) {
+  async createImage(imageInput, date, description = '', matchId = null, boardPhoto = false) {
     if (!imageInput) {
       throw new Error('Image source (file or URL) is required.');
     }
@@ -75,6 +75,7 @@ const galleryService = {
       description: description.trim(),
       date,
       matchId: matchId || null,
+      boardPhoto: !!boardPhoto,
       createdAt: new Date().toISOString()
     };
 

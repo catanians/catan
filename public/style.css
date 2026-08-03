@@ -1503,3 +1503,54 @@ input[type="date"]:focus {
   display: inline-block;
   transition: transform 0.2s ease;
 }
+
+/* ==========================================
+   BOARD PHOTO THUMBNAIL (Match History)
+   ========================================== */
+.board-thumb-container {
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 2px solid var(--color-border);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.board-thumb-container:hover {
+  transform: scale(1.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.board-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: filter 0.2s ease;
+}
+
+.board-thumb-container:hover .board-thumb-img {
+  filter: brightness(1.05);
+}
+
+.board-replace-btn {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  background: rgba(0, 0, 0, 0.55);
+  border: none;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 0.7rem;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  line-height: 1;
+}
+
+.board-thumb-container:hover .board-replace-btn {
+  opacity: 1;
+}
