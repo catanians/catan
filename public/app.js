@@ -1,4 +1,5 @@
 let activeTab = 'global';
+let activeWinnerTab = 'global';
 let playersList = [];
 let currentUser = null;
 let matchesList = [];
@@ -77,13 +78,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Tab buttons
-  document.querySelectorAll('.tab-btn').forEach(btn => {
+  // Leaderboard Tab buttons
+  document.querySelectorAll('.stats-box .tab-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.stats-box .tab-btn').forEach(b => b.classList.remove('active'));
       e.target.classList.add('active');
       activeTab = e.target.getAttribute('data-div');
       renderLeaderboard();
+    });
+  });
+
+  // Winner Tab buttons
+  document.querySelectorAll('.winner-tab-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      document.querySelectorAll('.winner-tab-btn').forEach(b => b.classList.remove('active'));
+      e.target.classList.add('active');
+      activeWinnerTab = e.target.getAttribute('data-winner-div');
+      renderWinnerStats();
     });
   });
 
@@ -982,9 +993,81 @@ async function renderMatchHistory() {
 
       tbody.appendChild(tr);
     });
+
+    renderWinnerStats();
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="6">Error loading match history.</td></tr>';
   }
+}
+
+function renderWinnerStats() {
+  const grid = document.getElementById('winnerStatsGrid');
+  if (!grid) return;
+
+  const filteredMatches = (matchesList || []).filter(m => {
+    if (!m.placements || m.placements.length === 0) return false;
+    if (activeWinnerTab === 'global') return true;
+    return String(m.division) === String(activeWinnerTab);
+  });
+
+  const winningPlacements = [];
+  filteredMatches.forEach(m => {
+    const winner = m.placements.find(p => p.place === 1);
+    if (winner && winner.settlements !== null && winner.settlements !== undefined) {
+      winningPlacements.push(winner);
+    }
+  });
+
+  const count = winningPlacements.length;
+  const metaEl = document.getElementById('winnerStatsMeta');
+  if (metaEl) {
+    metaEl.textContent = count > 0
+      ? `Based on ${count} match${count === 1 ? '' : 'es'} with detailed winner stats`
+      : 'No detailed match data available for this division.';
+  }
+
+  const miscEl = document.getElementById('winnerAvgMiscVps');
+  const setEl = document.getElementById('winnerAvgSettlements');
+  const cityEl = document.getElementById('winnerAvgCities');
+  const metroEl = document.getElementById('winnerAvgMetros');
+  const roadEl = document.getElementById('winnerAvgLongestRoad');
+
+  if (count === 0) {
+    if (miscEl) miscEl.textContent = '-';
+    if (setEl) setEl.textContent = '-';
+    if (cityEl) cityEl.textContent = '-';
+    if (metroEl) metroEl.textContent = '-';
+    if (roadEl) roadEl.textContent = '-';
+    return;
+  }
+
+  let totalMiscVps = 0;
+  let totalSettlements = 0;
+  let totalCities = 0;
+  let totalMetros = 0;
+  let totalLongestRoads = 0;
+
+  winningPlacements.forEach(p => {
+    const vp = (p.victoryPoints !== null && p.victoryPoints !== undefined) ? (parseInt(p.victoryPoints, 10) || 0) : 13;
+    const settlements = parseInt(p.settlements, 10) || 0;
+    const cities = parseInt(p.cities, 10) || 0;
+    const metros = typeof p.metropolis === 'boolean' ? (p.metropolis ? 1 : 0) : (parseInt(p.metropolis, 10) || 0);
+    const longestRoad = p.longestRoad ? 1 : 0;
+
+    const misc = vp - (settlements + (2 * cities) + (2 * metros) + (2 * longestRoad));
+
+    totalMiscVps += misc;
+    totalSettlements += settlements;
+    totalCities += cities;
+    totalMetros += metros;
+    totalLongestRoads += longestRoad;
+  });
+
+  if (miscEl) miscEl.textContent = (totalMiscVps / count).toFixed(1);
+  if (setEl) setEl.textContent = (totalSettlements / count).toFixed(1);
+  if (cityEl) cityEl.textContent = (totalCities / count).toFixed(1);
+  if (metroEl) metroEl.textContent = (totalMetros / count).toFixed(1);
+  if (roadEl) roadEl.textContent = Math.round((totalLongestRoads / count) * 100) + '%';
 }
 
 function populateGalleryMatchSelect() {

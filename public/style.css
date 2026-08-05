@@ -1554,3 +1554,71 @@ input[type="date"]:focus {
 .board-thumb-container:hover .board-replace-btn {
   opacity: 1;
 }
+
+/* CHAMPION STATS SECTION */
+.winner-stats-box {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+.winner-stats-subtitle {
+  text-align: center;
+  margin: -10px 0 20px 0;
+  font-style: italic;
+  color: var(--color-wood);
+  font-size: 1rem;
+}
+
+.winner-tabs {
+  margin-bottom: 24px;
+}
+
+.winner-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px;
+  margin: 0 auto;
+}
+
+.winner-stat-card {
+  background: var(--color-parchment);
+  border: 2px solid var(--color-border);
+  border-radius: 4px;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.1);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.winner-stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 4px 6px 12px rgba(0, 0, 0, 0.18);
+  border-color: #233C8A;
+}
+
+.winner-stat-label {
+  font-size: 0.82rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-wood);
+  margin-bottom: 8px;
+}
+
+.winner-stat-value {
+  font-size: 1.8rem;
+  font-weight: bold;
+  color: #233C8A;
+  font-family: var(--font-header);
+  line-height: 1.2;
+}
+
+.winner-stats-meta {
+  margin-top: 18px;
+  font-size: 0.88rem;
+  font-style: italic;
+  color: #666;
+}

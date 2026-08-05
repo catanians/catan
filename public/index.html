@@ -271,6 +271,46 @@
           <button type="submit" class="retro-btn btn-primary" style="margin-top: 15px;">Save Champion Picture</button>
         </form>
       </section>
+
+      <!-- CHAMPION STATS SECTION -->
+      <section class="catan-card winner-stats-box">
+        <h2 class="section-title">Champion Stats</h2>
+        <p class="winner-stats-subtitle">Average Stats for a Winner of a Game</p>
+
+        <div class="winner-tabs division-tabs">
+          <button class="winner-tab-btn tab-btn active" data-winner-div="global">Global</button>
+          <button class="winner-tab-btn tab-btn" data-winner-div="4">4-Player</button>
+          <button class="winner-tab-btn tab-btn" data-winner-div="5">5-Player</button>
+          <button class="winner-tab-btn tab-btn" data-winner-div="6">6-Player</button>
+        </div>
+
+        <div class="winner-stats-grid" id="winnerStatsGrid">
+          <div class="winner-stat-card">
+            <div class="winner-stat-label">Avg Misc VPs</div>
+            <div class="winner-stat-value" id="winnerAvgMiscVps">-</div>
+          </div>
+          <div class="winner-stat-card">
+            <div class="winner-stat-label">Avg Settlements</div>
+            <div class="winner-stat-value" id="winnerAvgSettlements">-</div>
+          </div>
+          <div class="winner-stat-card">
+            <div class="winner-stat-label">Avg Cities</div>
+            <div class="winner-stat-value" id="winnerAvgCities">-</div>
+          </div>
+          <div class="winner-stat-card">
+            <div class="winner-stat-label">Avg Metros</div>
+            <div class="winner-stat-value" id="winnerAvgMetros">-</div>
+          </div>
+          <div class="winner-stat-card">
+            <div class="winner-stat-label">Avg Longest Road Rate</div>
+            <div class="winner-stat-value" id="winnerAvgLongestRoad">-</div>
+          </div>
+        </div>
+
+        <div class="winner-stats-meta" id="winnerStatsMeta">
+          Based on 0 matches with detailed winner stats
+        </div>
+      </section>
     </main>
 
     <div class="auth-bar" id="authBar">
