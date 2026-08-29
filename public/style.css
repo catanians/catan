@@ -1285,6 +1285,11 @@ input[type="date"]:focus {
   width: 65px;
 }
 
+/* Metro piece for defense */
+.node-defense .piece-img {
+  width: 65px;
+}
+
 /* Settlement piece for interim */
 .node-interim .piece-img {
   width: 55px;

@@ -535,26 +535,6 @@ async function renderCrownsAndLineage() {
         `;
         crownsContainer.appendChild(badge);
 
-        if (crown.interimHolderId) {
-          const interimPhotoUrl = getPlayerPhotoUrl(crown.interimHolderName);
-          const interimPhotoHtml = interimPhotoUrl ? `<div class="crown-photo-container"><img src="${interimPhotoUrl}" class="crown-photo" alt="Interim Champion"></div>` : '';
-          
-          const interimBadge = document.createElement('div');
-          interimBadge.className = 'crown-badge interim-badge';
-          interimBadge.innerHTML = `
-            ${interimPhotoHtml}
-            <img src="images/${crownImg}" alt="Crown" class="scroll-img">
-            <div class="victory-card-content">
-              <div class="victory-header-square">${div}</div>
-              <div class="victory-header-rect">Player Victor (Interim)</div>
-              <div class="victory-bottom-text">
-                <div class="holder-name interim-text">${escapeHtml(crown.interimHolderName)}</div>
-                <div class="defenses-info">${crown.interimConsecutiveWins} Consecutive Win${crown.interimConsecutiveWins !== 1 ? 's' : ''}</div>
-              </div>
-            </div>
-          `;
-          crownsContainer.appendChild(interimBadge);
-        }
       } else {
         badge.innerHTML = `
           <img src="images/${crownImg}" alt="Crown" class="scroll-img">
@@ -758,10 +738,35 @@ function renderHexBoard(players) {
     return;
   }
 
-  fetch('/api/stats')
-    .then(res => res.json())
-    .then(data => {
-      const stats = data.playerStats;
+  Promise.all([
+    fetch('/api/stats').then(res => res.json()),
+    fetch('/api/matches').then(res => res.json())
+  ])
+    .then(([data, matches]) => {
+      let stats = data.playerStats || [];
+
+      // Calculate lastPlayedAt timestamp for each player
+      stats.forEach(p => {
+        const playerMatches = (matches || []).filter(m =>
+          m.placements && m.placements.some(pl => pl.playerId === p.id || (pl.playerName && pl.playerName.toLowerCase() === p.name.toLowerCase()))
+        );
+
+        if (playerMatches.length > 0) {
+          const dates = playerMatches.map(m => new Date(m.playedAt).getTime()).filter(t => !isNaN(t));
+          p.lastPlayedAt = dates.length > 0 ? Math.max(...dates) : 0;
+        } else {
+          p.lastPlayedAt = 0;
+        }
+      });
+
+      // Filter board players down to max 19
+      if (stats.length > 19) {
+        const removeCount = stats.length - 19;
+        const nonEleriPlayers = stats.filter(p => p.name.trim().toLowerCase() !== 'eleri');
+        nonEleriPlayers.sort((a, b) => a.lastPlayedAt - b.lastPlayedAt);
+        const toRemoveIds = new Set(nonEleriPlayers.slice(0, removeCount).map(p => p.id));
+        stats = stats.filter(p => !toRemoveIds.has(p.id));
+      }
 
       let currentTieRank = 0;
       stats.forEach((p, idx) => {
@@ -781,9 +786,7 @@ function renderHexBoard(players) {
         { q: -1, r: 1 }, { q: -1, r: 0 }, { q: 0, r: -1 }
       ];
 
-      let totalLandHexes = 19; // Standard Catan board size
-      if (stats.length > 19) totalLandHexes = 37;
-      if (stats.length > 37) totalLandHexes = 61; // Optional expansion
+      const totalLandHexes = 19; // Standard 19-hex Catan board size
 
       const allLandHexes = [];
       for (let i = 0; i < totalLandHexes && i < hexCoords.length; i++) {
@@ -2036,10 +2039,10 @@ async function renderLineage(division) {
 
       for (let k = 0; k < mainMatches.length; k++) {
         const { match, mainIdx } = mainMatches[k];
-        const isUnification = match.interimHolderBefore && !match.interimHolderAfter && match.crownChallenged;
+        const isDefense = match.crownDefended;
+        const nodeType = isDefense ? 'defense' : 'main';
         const mainX = 80 + mainIdx * mainXStep;
-
-        const mainNode = createLineageNode(match, isUnification ? 'unification' : 'main', mainX, mainY);
+        const mainNode = createLineageNode(match, nodeType, mainX, mainY);
         container.appendChild(mainNode);
         nodes.push({ id: mainNode.dataset.id, el: mainNode });
 
@@ -2145,17 +2148,17 @@ function createLineageNode(match, type, x, y) {
   const node = document.createElement('div');
   const dateStr = new Date(match.playedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-  if (type === 'unification') {
-    node.className = 'lineage-node node-unification';
+  if (type === 'defense') {
+    node.className = 'lineage-node node-defense';
     node.dataset.id = 'main_' + match.id;
     const hp = match.placements.find(p => p.playerId === match.crownHolderAfter);
     const holderName = hp ? hp.playerName : 'Champ';
     node.innerHTML = `
-      <img src="images/metro.png" alt="Unification" class="piece-img">
+      <img src="images/metro.png" alt="Defense" class="piece-img">
       <div class="node-name">${escapeHtml(holderName)}</div>
       <div class="node-date">${dateStr}</div>
     `;
-  } else if (type === 'main') {
+  } else if (type === 'main' || type === 'unification') {
     node.className = 'lineage-node node-main';
     node.dataset.id = 'main_' + match.id;
     const hp = match.placements.find(p => p.playerId === match.crownHolderAfter);
