@@ -44,6 +44,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('divisionSelect').addEventListener('change', setupDivisionSelect);
   document.getElementById('modeDetailed').addEventListener('change', setupDivisionSelect);
   document.getElementById('modeSimple').addEventListener('change', setupDivisionSelect);
+
+  const interimCheckbox = document.getElementById('isInterimMatch');
+  const vacantCheckbox = document.getElementById('isVacantMatch');
+  if (interimCheckbox && vacantCheckbox) {
+    interimCheckbox.addEventListener('change', () => {
+      if (interimCheckbox.checked) vacantCheckbox.checked = false;
+    });
+    vacantCheckbox.addEventListener('change', () => {
+      if (vacantCheckbox.checked) interimCheckbox.checked = false;
+    });
+  }
+
   const playerForm = document.getElementById('playerForm');
   if (playerForm) {
     playerForm.addEventListener('submit', handlePlayerSubmit);
@@ -698,6 +710,9 @@ async function handleMatchSubmit(e) {
     }
   }
 
+  const isInterimMatch = !!(document.getElementById('isInterimMatch') && document.getElementById('isInterimMatch').checked);
+  const isVacantMatch = !!(document.getElementById('isVacantMatch') && document.getElementById('isVacantMatch').checked);
+
   try {
     const token = localStorage.getItem('catan_token');
     const headers = { 'Content-Type': 'application/json' };
@@ -708,7 +723,7 @@ async function handleMatchSubmit(e) {
     const res = await fetch('/api/matches', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ division, placements, playedAt, isSimpleMatch })
+      body: JSON.stringify({ division, placements, playedAt, isSimpleMatch, isInterimMatch, isVacantMatch })
     });
 
     if (!res.ok) {
@@ -716,6 +731,9 @@ async function handleMatchSubmit(e) {
       alert(errData.error || 'Failed to record match');
       return;
     }
+
+    if (document.getElementById('isInterimMatch')) document.getElementById('isInterimMatch').checked = false;
+    if (document.getElementById('isVacantMatch')) document.getElementById('isVacantMatch').checked = false;
 
     await updateDashboard();
   } catch (err) {
@@ -954,9 +972,16 @@ async function renderMatchHistory() {
         `;
       }
 
+      let matchTypeBadge = '';
+      if (match.isInterimMatch || (match.interimUpdated && !match.isVacantMatch)) {
+        matchTypeBadge = `<span class="badge-interim" title="Interim Match: Winner takes interim belt">Interim</span>`;
+      } else if (match.isVacantMatch) {
+        matchTypeBadge = `<span class="badge-vacant" title="Vacant Match: Belt holder lost belt, winner takes real belt">Vacant</span>`;
+      }
+
       tr.innerHTML = `
         <td>${dateStr}</td>
-        <td>${match.division}-Player</td>
+        <td>${match.division}-Player${matchTypeBadge}</td>
         <td><strong>${escapeHtml(winnerName)}</strong></td>
         <td style="text-align: left;"><small>${placementsStr}</small></td>
         <td>${photosTdHtml}</td>

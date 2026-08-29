@@ -2,7 +2,7 @@ const db = require('../db');
 const { v4: uuidv4 } = require('uuid');
 
 const crownService = {
-  async processMatchCrown(matchId, division, placements, playedAt) {
+  async processMatchCrown(matchId, division, placements, playedAt, isInterimMatch = false, isVacantMatch = false) {
     const crownStateId = `crown_division_${division}`;
     let crownState = await db.readItem(crownStateId, 'CROWN');
     const winner = placements.find(p => p.place === 1);
@@ -57,6 +57,156 @@ const crownService = {
     }
 
     const currentHolderId = crownState.currentHolderId;
+
+    if (isVacantMatch) {
+      // Vacant Match: Current belt holder loses belt, winner takes real belt
+      const previousHolderId = currentHolderId;
+      if (previousHolderId) {
+        const reigns = await db.queryItems({
+          query: "SELECT * FROM c WHERE c.partitionKey = 'CROWN_REIGN' AND c.division = @division AND c.playerId = @playerId",
+          parameters: [
+            { name: '@division', value: division },
+            { name: '@playerId', value: previousHolderId }
+          ]
+        });
+        const activeReign = reigns.find(r => r.endedMatchId === null);
+        if (activeReign) {
+          activeReign.endedMatchId = matchId;
+          activeReign.endedAt = playedAt;
+          await db.upsertItem(activeReign);
+        }
+      }
+
+      // Start new reign for winner
+      const newReign = {
+        id: `reign_${uuidv4()}`,
+        partitionKey: 'CROWN_REIGN',
+        type: 'crown_reign',
+        division,
+        playerId: winner.playerId,
+        playerName: winner.playerName,
+        startedMatchId: matchId,
+        startedAt: playedAt,
+        endedMatchId: null,
+        endedAt: null,
+        successfulDefenses: 0
+      };
+      await db.createItem(newReign);
+
+      crownState.currentHolderId = winner.playerId;
+      crownState.currentHolderName = winner.playerName;
+      crownState.acquiredMatchId = matchId;
+      crownState.acquiredAt = playedAt;
+      crownState.defensesCount = 0;
+      crownState.interimHolderId = null;
+      crownState.interimHolderName = null;
+      crownState.interimAcquiredAt = null;
+      crownState.interimConsecutiveWins = 0;
+
+      await db.upsertItem(crownState);
+
+      return {
+        crownChallenged: true,
+        crownDefended: false,
+        crownHolderBefore: previousHolderId,
+        crownHolderAfter: winner.playerId,
+        interimHolderBefore,
+        interimHolderAfter: null
+      };
+    }
+
+    if (isInterimMatch) {
+      // Explicit Interim Match: Winner gets interim belt
+      if (winner.playerId === crownState.interimHolderId) {
+        crownState.interimConsecutiveWins += 1;
+        if (crownState.interimConsecutiveWins >= 2) {
+          // PROMOTION TO FULL CHAMPION!
+          const previousHolderId = crownState.currentHolderId;
+          if (previousHolderId) {
+            const reigns = await db.queryItems({
+              query: "SELECT * FROM c WHERE c.partitionKey = 'CROWN_REIGN' AND c.division = @division AND c.playerId = @playerId",
+              parameters: [
+                { name: '@division', value: division },
+                { name: '@playerId', value: previousHolderId }
+              ]
+            });
+            const activeReign = reigns.find(r => r.endedMatchId === null);
+            if (activeReign) {
+              activeReign.endedMatchId = matchId;
+              activeReign.endedAt = playedAt;
+              await db.upsertItem(activeReign);
+            }
+          }
+
+          const newReign = {
+            id: `reign_${uuidv4()}`,
+            partitionKey: 'CROWN_REIGN',
+            type: 'crown_reign',
+            division,
+            playerId: winner.playerId,
+            playerName: winner.playerName,
+            startedMatchId: matchId,
+            startedAt: playedAt,
+            endedMatchId: null,
+            endedAt: null,
+            successfulDefenses: 0,
+            wasInterim: true
+          };
+          await db.createItem(newReign);
+
+          crownState.currentHolderId = winner.playerId;
+          crownState.currentHolderName = winner.playerName;
+          crownState.acquiredMatchId = matchId;
+          crownState.acquiredAt = playedAt;
+          crownState.defensesCount = 0;
+          crownState.interimHolderId = null;
+          crownState.interimHolderName = null;
+          crownState.interimAcquiredAt = null;
+          crownState.interimConsecutiveWins = 0;
+
+          await db.upsertItem(crownState);
+
+          return {
+            crownChallenged: true,
+            crownDefended: false,
+            crownHolderBefore: previousHolderId,
+            crownHolderAfter: winner.playerId,
+            interimPromotion: true,
+            interimHolderBefore,
+            interimHolderAfter: null
+          };
+        } else {
+          await db.upsertItem(crownState);
+          return {
+            crownChallenged: false,
+            crownDefended: false,
+            crownHolderBefore: crownState.currentHolderId,
+            crownHolderAfter: crownState.currentHolderId,
+            interimUpdated: true,
+            interimHolderBefore,
+            interimHolderAfter: crownState.interimHolderId
+          };
+        }
+      } else {
+        crownState.interimHolderId = winner.playerId;
+        crownState.interimHolderName = winner.playerName;
+        crownState.interimAcquiredAt = playedAt;
+        crownState.interimConsecutiveWins = 1;
+
+        await db.upsertItem(crownState);
+
+        return {
+          crownChallenged: false,
+          crownDefended: false,
+          crownHolderBefore: crownState.currentHolderId,
+          crownHolderAfter: crownState.currentHolderId,
+          interimUpdated: true,
+          interimHolderBefore,
+          interimHolderAfter: crownState.interimHolderId
+        };
+      }
+    }
+
     const isHolderPresent = placements.some(p => p.playerId === currentHolderId);
 
     if (isHolderPresent) {
@@ -383,7 +533,7 @@ const crownService = {
         await db.upsertItem(match);
       }
 
-      const crownResult = await crownService.processMatchCrown(match.id, match.division, match.placements, match.playedAt);
+      const crownResult = await crownService.processMatchCrown(match.id, match.division, match.placements, match.playedAt, match.isInterimMatch, match.isVacantMatch);
       
       // Update match with new crown results
       match.crownChallenged = crownResult ? crownResult.crownChallenged : false;

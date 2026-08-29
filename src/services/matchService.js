@@ -3,7 +3,7 @@ const crownService = require('./crownService');
 const { v4: uuidv4 } = require('uuid');
 
 const matchService = {
-  async createMatch(division, placements, playedAt, isSimpleMatch = false) {
+  async createMatch(division, placements, playedAt, isSimpleMatch = false, isInterimMatch = false, isVacantMatch = false) {
     if (![4, 5, 6].includes(division)) {
       throw new Error('Invalid division. Must be 4, 5, or 6 players.');
     }
@@ -50,6 +50,8 @@ const matchService = {
       playedAt: date,
       placements: resolvedPlacements,
       isSimpleMatch: !!isSimpleMatch,
+      isInterimMatch: !!isInterimMatch,
+      isVacantMatch: !!isVacantMatch,
       crownChallenged: false,
       crownDefended: false,
       crownHolderBefore: null,

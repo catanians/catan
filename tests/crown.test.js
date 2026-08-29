@@ -140,4 +140,26 @@ describe('Crown and Match Service', () => {
     crown4 = await db.readItem('crown_division_4', 'CROWN');
     expect(crown4.customPhotoUrl).toBe('/images/gallery/test-photo.jpg');
   });
+
+  test('should process interim match and vacant match correctly (8/28-22:31)', async () => {
+    // 1. Initial match: Alice wins real belt in Division 5
+    const match1 = await matchService.createMatch(5, ['Alice', 'Bob', 'Charlie', 'David', 'Eve']);
+    let crown5 = await db.readItem('crown_division_5', 'CROWN');
+    expect(crown5.currentHolderName).toBe('Alice');
+    expect(crown5.interimHolderId).toBeNull();
+
+    // 2. Interim match: Bob wins interim belt
+    const match2 = await matchService.createMatch(5, ['Bob', 'Alice', 'Charlie', 'David', 'Eve'], null, false, true, false);
+    expect(match2.isInterimMatch).toBe(true);
+    crown5 = await db.readItem('crown_division_5', 'CROWN');
+    expect(crown5.currentHolderName).toBe('Alice'); // Real belt still held by Alice
+    expect(crown5.interimHolderName).toBe('Bob'); // Interim belt awarded to Bob
+
+    // 3. Vacant match: Charlie wins vacant match -> Takes real belt from Alice
+    const match3 = await matchService.createMatch(5, ['Charlie', 'Bob', 'Alice', 'David', 'Eve'], null, false, false, true);
+    expect(match3.isVacantMatch).toBe(true);
+    crown5 = await db.readItem('crown_division_5', 'CROWN');
+    expect(crown5.currentHolderName).toBe('Charlie'); // Charlie takes real belt
+    expect(crown5.interimHolderId).toBeNull(); // Interim status reset
+  });
 });
