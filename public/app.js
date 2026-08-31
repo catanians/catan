@@ -975,16 +975,9 @@ async function renderMatchHistory() {
         `;
       }
 
-      let matchTypeBadge = '';
-      if (match.isInterimMatch || (match.interimUpdated && !match.isVacantMatch)) {
-        matchTypeBadge = `<span class="badge-interim" title="Interim Match: Winner takes interim belt">Interim</span>`;
-      } else if (match.isVacantMatch) {
-        matchTypeBadge = `<span class="badge-vacant" title="Vacant Match: Belt holder lost belt, winner takes real belt">Vacant</span>`;
-      }
-
       tr.innerHTML = `
         <td>${dateStr}</td>
-        <td>${match.division}-Player${matchTypeBadge}</td>
+        <td>${match.division}-Player</td>
         <td><strong>${escapeHtml(winnerName)}</strong></td>
         <td style="text-align: left;"><small>${placementsStr}</small></td>
         <td>${photosTdHtml}</td>
