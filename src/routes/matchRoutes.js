@@ -22,4 +22,32 @@ router.post('/', requireAdmin, async (req, res) => {
   }
 });
 
+router.put('/:id', requireAdmin, async (req, res) => {
+  try {
+    const { division, placements, playedAt, isSimpleMatch, isInterimMatch, isVacantMatch } = req.body;
+    const match = await matchService.updateMatch(req.params.id, {
+      division: division !== undefined ? parseInt(division, 10) : undefined,
+      placements,
+      playedAt,
+      isSimpleMatch,
+      isInterimMatch,
+      isVacantMatch
+    });
+    res.json(match);
+  } catch (err) {
+    const status = err.message === 'Match not found' ? 404 : 400;
+    res.status(status).json({ error: err.message });
+  }
+});
+
+router.delete('/:id', requireAdmin, async (req, res) => {
+  try {
+    const result = await matchService.deleteMatch(req.params.id);
+    res.json({ message: 'Match deleted successfully', ...result });
+  } catch (err) {
+    const status = err.message === 'Match not found' ? 404 : 400;
+    res.status(status).json({ error: err.message });
+  }
+});
+
 module.exports = router;

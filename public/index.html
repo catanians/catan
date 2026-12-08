@@ -243,6 +243,7 @@
                 <th>Final Placements &amp; Stats (VP, Settlements, Cities, Metro, Road)</th>
                 <th>Photos</th>
                 <th>Board</th>
+                <th id="matchHistoryActionsHeader" style="display: none;">Actions</th>
               </tr>
             </thead>
             <tbody id="matchHistoryBody">
@@ -423,6 +424,90 @@
       
       <div class="match-photos-actions">
         <button id="matchPhotosUploadBtn" class="retro-btn btn-primary">+ Add Photo for this Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT MATCH MODAL (Admin Only) -->
+  <div id="editMatchModal" class="modal-overlay">
+    <div class="modal-content catan-card edit-match-modal-content">
+      <span class="modal-close" id="closeEditMatchModal">&times;</span>
+      <h2 class="section-title">Edit Match</h2>
+      <div id="editMatchError" class="auth-error" style="display: none;"></div>
+      <form id="editMatchForm">
+        <input type="hidden" id="editMatchId">
+        <div class="edit-match-meta-grid">
+          <div class="form-group mode-toggle-group">
+            <label>Entry Mode:</label>
+            <div class="mode-toggle-options">
+              <input type="radio" id="editModeDetailed" name="editEntryMode" value="detailed" checked>
+              <label for="editModeDetailed">Detailed Stats</label>
+              <input type="radio" id="editModeSimple" name="editEntryMode" value="simple">
+              <label for="editModeSimple">Simple (Winner Only)</label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="editDivisionSelect">Game Division:</label>
+            <select id="editDivisionSelect" required>
+              <option value="4">4-Player Division</option>
+              <option value="5">5-Player Division</option>
+              <option value="6">6-Player Division</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="editMatchDate">Date &amp; Time Played:</label>
+            <input type="datetime-local" id="editMatchDate" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Placements &amp; Game Stats (1st is Winner):</label>
+          <div id="editPlacementInputsContainer" class="edit-placements-container">
+            <!-- Dynamically populated placement rows -->
+          </div>
+        </div>
+
+        <div class="form-group match-type-checkboxes-group">
+          <label>Match Type / Belt Status:</label>
+          <div class="match-checkbox-container">
+            <div class="match-checkbox-item">
+              <input type="checkbox" id="editIsInterimMatch" name="editIsInterimMatch">
+              <label for="editIsInterimMatch" class="match-checkbox-label">
+                <span class="checkbox-title">Interim Match</span>
+              </label>
+            </div>
+            <div class="match-checkbox-item">
+              <input type="checkbox" id="editIsVacantMatch" name="editIsVacantMatch">
+              <label for="editIsVacantMatch" class="match-checkbox-label">
+                <span class="checkbox-title">Vacant Match</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="edit-match-actions">
+          <button type="button" id="deleteMatchFromEditBtn" class="retro-btn btn-danger">Delete Match</button>
+          <div class="edit-match-actions-right">
+            <button type="button" id="cancelEditMatchBtn" class="retro-btn btn-cancel">Cancel</button>
+            <button type="submit" id="saveEditMatchBtn" class="retro-btn btn-primary">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- DELETE MATCH CONFIRMATION MODAL (Admin Only) -->
+  <div id="deleteMatchModal" class="modal-overlay">
+    <div class="modal-content catan-card delete-match-modal-content">
+      <span class="modal-close" id="closeDeleteMatchModal">&times;</span>
+      <h2 class="section-title">Delete Match</h2>
+      <div id="deleteMatchError" class="auth-error" style="display: none;"></div>
+      <p id="deleteMatchSummary" class="delete-match-summary"></p>
+      <p class="delete-match-warning">This will permanently remove the match and recalculate all player stats and crown lineage.</p>
+      <input type="hidden" id="deleteMatchId">
+      <div class="edit-match-actions-right">
+        <button type="button" id="cancelDeleteMatchBtn" class="retro-btn btn-cancel">Cancel</button>
+        <button type="button" id="confirmDeleteMatchBtn" class="retro-btn btn-danger">Delete Match</button>
       </div>
     </div>
   </div>

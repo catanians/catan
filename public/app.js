@@ -112,6 +112,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Init Gallery
   initGallery();
+  initEditMatchModal();
+  initDeleteMatchModal();
 
   // Page-level tab navigation
   document.querySelectorAll('.page-tab-btn').forEach(btn => {
@@ -244,8 +246,12 @@ async function updateDashboard() {
   await fetchPlayers();
   setupDivisionSelect();
   await renderLeaderboard();
-  await renderCrownsAndLineage();
   await renderMatchHistory();
+  await renderCrownsAndLineage();
+  const activeLineageTab = document.querySelector('#lineageTabs .tab-btn.active');
+  if (activeLineageTab) {
+    await renderLineage(activeLineageTab.dataset.div);
+  }
   renderHexBoard(playersList);
 }
 
@@ -894,10 +900,20 @@ function renderHexBoard(players) {
     });
 }
 
+function isCurrentUserAdmin() {
+  return !!(currentUser && currentUser.user && currentUser.user.isAdmin);
+}
+
 async function renderMatchHistory() {
   const tbody = document.getElementById('matchHistoryBody');
+  const actionsHeader = document.getElementById('matchHistoryActionsHeader');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="6">Loading match history...</td></tr>';
+  const isAdmin = isCurrentUserAdmin();
+  const colCount = isAdmin ? 7 : 6;
+  if (actionsHeader) {
+    actionsHeader.style.display = isAdmin ? '' : 'none';
+  }
+  tbody.innerHTML = `<tr><td colspan="${colCount}">Loading match history...</td></tr>`;
 
   try {
     const res = await fetch('/api/matches');
@@ -906,7 +922,7 @@ async function renderMatchHistory() {
 
     tbody.innerHTML = '';
     if (!matchesList || matchesList.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6">No matches played yet.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="${colCount}">No matches played yet.</td></tr>`;
       return;
     }
 
@@ -924,11 +940,11 @@ async function renderMatchHistory() {
       const winnerName = winner ? winner.playerName : 'Unknown';
 
       // Build placements detailed details (VP, settlements, cities, metros, roads)
-      const placementsStr = match.placements
+      const placementsStr = [...match.placements]
         .sort((a, b) => a.place - b.place)
         .map(p => {
           const stats = [];
-          stats.push(`${p.victoryPoints || 13}VP`);
+          stats.push(`${p.victoryPoints ?? 13}VP`);
           if (p.settlements !== null && p.settlements !== undefined) stats.push(`${p.settlements} Set`);
           if (p.cities !== null && p.cities !== undefined) stats.push(`${p.cities} City`);
           if (p.metropolis !== null && p.metropolis !== undefined) stats.push(`${p.metropolis} Metro`);
@@ -975,6 +991,15 @@ async function renderMatchHistory() {
         `;
       }
 
+      const actionsTdHtml = isAdmin
+        ? `<td>
+            <div class="match-actions-group">
+              <button class="match-photo-btn match-edit-btn" data-match-id="${match.id}" title="Edit match details and stats">✏️ Edit</button>
+              <button class="match-photo-btn match-delete-btn" data-match-id="${match.id}" title="Delete match">🗑️ Delete</button>
+            </div>
+          </td>`
+        : '';
+
       tr.innerHTML = `
         <td>${dateStr}</td>
         <td>${match.division}-Player</td>
@@ -982,10 +1007,11 @@ async function renderMatchHistory() {
         <td style="text-align: left;"><small>${placementsStr}</small></td>
         <td>${photosTdHtml}</td>
         <td>${boardTdHtml}</td>
+        ${actionsTdHtml}
       `;
 
       // Bind photo button event
-      const photoBtn = tr.querySelector('.match-photo-btn:not(.board-upload-btn)');
+      const photoBtn = tr.querySelector('.match-photo-btn:not(.board-upload-btn):not(.match-edit-btn):not(.match-delete-btn)');
       if (photoBtn) {
         photoBtn.addEventListener('click', () => {
           if (linkedPhotos.length > 0) {
@@ -1012,12 +1038,28 @@ async function renderMatchHistory() {
         });
       }
 
+      // Bind admin edit button
+      const editBtn = tr.querySelector('.match-edit-btn');
+      if (editBtn) {
+        editBtn.addEventListener('click', () => {
+          openEditMatchModal(match.id);
+        });
+      }
+
+      // Bind admin delete button
+      const deleteBtn = tr.querySelector('.match-delete-btn');
+      if (deleteBtn) {
+        deleteBtn.addEventListener('click', () => {
+          openDeleteMatchModal(match.id);
+        });
+      }
+
       tbody.appendChild(tr);
     });
 
     renderWinnerStats();
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="6">Error loading match history.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${colCount}">Error loading match history.</td></tr>`;
   }
 }
 
@@ -1693,7 +1735,9 @@ function updateMatchFormVisibility() {
   const matchForm = document.getElementById('matchForm');
   const adminNotice = document.getElementById('adminOnlyNotice');
   const adminPhotoSection = document.getElementById('adminChampionPhotoSection');
-  const isAdmin = currentUser && currentUser.user && currentUser.user.isAdmin;
+  const editMatchModal = document.getElementById('editMatchModal');
+  const deleteMatchModal = document.getElementById('deleteMatchModal');
+  const isAdmin = isCurrentUserAdmin();
 
   if (matchForm) {
     matchForm.style.display = isAdmin ? 'block' : 'none';
@@ -1703,6 +1747,12 @@ function updateMatchFormVisibility() {
   }
   if (adminPhotoSection) {
     adminPhotoSection.style.display = isAdmin ? 'block' : 'none';
+  }
+  if (!isAdmin && editMatchModal) {
+    editMatchModal.classList.remove('active');
+  }
+  if (!isAdmin && deleteMatchModal) {
+    deleteMatchModal.classList.remove('active');
   }
   if (isAdmin) {
     populateAdminGallerySelect();
@@ -2234,4 +2284,588 @@ function drawArrows(connections, nodes, svg) {
       }
     }
   });
+}
+
+// --- ADMIN EDIT MATCH MODAL ---
+let editMatchDraftPlacements = [];
+
+function formatDateTimeLocal(isoString) {
+  const d = isoString ? new Date(isoString) : new Date();
+  if (isNaN(d.getTime())) return '';
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function initEditMatchModal() {
+  const modal = document.getElementById('editMatchModal');
+  const closeBtn = document.getElementById('closeEditMatchModal');
+  const cancelBtn = document.getElementById('cancelEditMatchBtn');
+  const deleteFromEditBtn = document.getElementById('deleteMatchFromEditBtn');
+  const divisionSelect = document.getElementById('editDivisionSelect');
+  const modeDetailed = document.getElementById('editModeDetailed');
+  const modeSimple = document.getElementById('editModeSimple');
+  const form = document.getElementById('editMatchForm');
+
+  if (!modal || !form) return;
+
+  const closeModal = () => modal.classList.remove('active');
+
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+  if (deleteFromEditBtn) {
+    deleteFromEditBtn.addEventListener('click', () => {
+      const matchId = document.getElementById('editMatchId').value;
+      if (matchId) openDeleteMatchModal(matchId);
+    });
+  }
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeModal();
+  });
+
+  if (divisionSelect) {
+    divisionSelect.addEventListener('change', () => {
+      captureEditPlacementDraft();
+      renderEditPlacementRows(editMatchDraftPlacements);
+    });
+  }
+  if (modeDetailed) {
+    modeDetailed.addEventListener('change', () => {
+      captureEditPlacementDraft();
+      renderEditPlacementRows(editMatchDraftPlacements);
+    });
+  }
+  if (modeSimple) {
+    modeSimple.addEventListener('change', () => {
+      captureEditPlacementDraft();
+      renderEditPlacementRows(editMatchDraftPlacements);
+    });
+  }
+
+  const editInterimCheckbox = document.getElementById('editIsInterimMatch');
+  const editVacantCheckbox = document.getElementById('editIsVacantMatch');
+  if (editInterimCheckbox && editVacantCheckbox) {
+    editInterimCheckbox.addEventListener('change', () => {
+      if (editInterimCheckbox.checked) editVacantCheckbox.checked = false;
+    });
+    editVacantCheckbox.addEventListener('change', () => {
+      if (editVacantCheckbox.checked) editInterimCheckbox.checked = false;
+    });
+  }
+
+  form.addEventListener('submit', handleEditMatchSubmit);
+}
+
+function openEditMatchModal(matchId) {
+  if (!isCurrentUserAdmin()) return;
+
+  const match = matchesList.find(m => m.id === matchId);
+  if (!match) return;
+
+  const modal = document.getElementById('editMatchModal');
+  const errorDiv = document.getElementById('editMatchError');
+  const matchIdInput = document.getElementById('editMatchId');
+  const divisionSelect = document.getElementById('editDivisionSelect');
+  const modeDetailed = document.getElementById('editModeDetailed');
+  const modeSimple = document.getElementById('editModeSimple');
+  const dateInput = document.getElementById('editMatchDate');
+
+  if (!modal) return;
+
+  if (errorDiv) {
+    errorDiv.style.display = 'none';
+    errorDiv.textContent = '';
+  }
+
+  matchIdInput.value = match.id;
+  divisionSelect.value = String(match.division || 4);
+
+  if (match.isSimpleMatch) {
+    modeSimple.checked = true;
+  } else {
+    modeDetailed.checked = true;
+  }
+
+  dateInput.value = formatDateTimeLocal(match.playedAt);
+
+  const editInterimCheckbox = document.getElementById('editIsInterimMatch');
+  const editVacantCheckbox = document.getElementById('editIsVacantMatch');
+  if (editInterimCheckbox) editInterimCheckbox.checked = Boolean(match.isInterimMatch);
+  if (editVacantCheckbox) editVacantCheckbox.checked = Boolean(match.isVacantMatch);
+
+  editMatchDraftPlacements = [...(match.placements || [])]
+    .sort((a, b) => (a.place || 99) - (b.place || 99))
+    .map(p => ({ ...p }));
+
+  renderEditPlacementRows(editMatchDraftPlacements);
+  modal.classList.add('active');
+}
+
+function captureEditPlacementDraft() {
+  const rows = document.querySelectorAll('#editPlacementInputsContainer .edit-placement-row');
+  if (rows.length === 0) return;
+
+  const captured = [];
+  rows.forEach((row, idx) => {
+    const prev = editMatchDraftPlacements[idx] || {};
+    const select = row.querySelector('.edit-player-select');
+    const playerId = select ? select.value : (prev.playerId || '');
+    const playerName = select && select.selectedIndex >= 0 && select.value
+      ? select.options[select.selectedIndex].text
+      : (prev.playerName || '');
+
+    const placeSelect = row.querySelector('.edit-place-select');
+    const vpInput = row.querySelector('.edit-vp-input');
+    const settlementsInput = row.querySelector('.edit-settlements-input');
+    const citiesInput = row.querySelector('.edit-cities-input');
+    const metropolisInput = row.querySelector('.edit-metropolis-input');
+    const roadCheckbox = row.querySelector('.edit-longest-road-checkbox');
+
+    if (vpInput) {
+      const vpVal = vpInput.value;
+      const setVal = settlementsInput.value;
+      const cityVal = citiesInput.value;
+      const metroVal = metropolisInput.value;
+      const hasStats = setVal !== '' || cityVal !== '' || metroVal !== '' || roadCheckbox.checked;
+
+      captured.push({
+        playerId,
+        playerName,
+        place: placeSelect ? parseInt(placeSelect.value, 10) : (idx + 1),
+        victoryPoints: vpVal !== '' ? parseInt(vpVal, 10) : null,
+        settlements: hasStats ? (parseInt(setVal, 10) || 0) : null,
+        cities: hasStats ? (parseInt(cityVal, 10) || 0) : null,
+        metropolis: hasStats ? (parseInt(metroVal, 10) || 0) : null,
+        longestRoad: hasStats ? roadCheckbox.checked : null
+      });
+    } else {
+      captured.push({
+        ...prev,
+        playerId,
+        playerName,
+        place: idx === 0 ? 1 : (prev.place && prev.place > 1 ? prev.place : 2)
+      });
+    }
+  });
+
+  editMatchDraftPlacements = captured;
+}
+
+function autoRankEditPlacementsByVp() {
+  const rows = Array.from(document.querySelectorAll('#editPlacementInputsContainer .edit-placement-row'));
+  if (rows.length === 0) return;
+
+  const parsed = rows.map((row, idx) => {
+    const vpInput = row.querySelector('.edit-vp-input');
+    const placeSelect = row.querySelector('.edit-place-select');
+    if (!vpInput || vpInput.value === '' || !placeSelect) return null;
+    const vp = parseInt(vpInput.value, 10);
+    if (isNaN(vp)) return null;
+    return { idx, vp, placeSelect };
+  });
+
+  if (parsed.some(item => item === null)) return;
+
+  const sorted = [...parsed].sort((a, b) => b.vp - a.vp);
+  let currentRank = 1;
+  sorted.forEach((item, i) => {
+    if (i > 0 && item.vp < sorted[i - 1].vp) {
+      currentRank = i + 1;
+    }
+    item.placeSelect.value = String(currentRank);
+  });
+}
+
+function renderEditPlacementRows(seedPlacements = []) {
+  const div = parseInt(document.getElementById('editDivisionSelect').value, 10);
+  const container = document.getElementById('editPlacementInputsContainer');
+  const isSimpleMode = document.getElementById('editModeSimple').checked;
+  if (!container) return;
+
+  container.innerHTML = '';
+
+  const header = document.createElement('div');
+  header.className = 'edit-placement-header';
+
+  if (isSimpleMode) {
+    header.innerHTML = `
+      <span>Role</span>
+      <span>Player</span>
+    `;
+    header.style.gridTemplateColumns = '1fr 2fr';
+    header.style.minWidth = '0';
+  } else {
+    header.innerHTML = `
+      <span>Place</span>
+      <span>Player</span>
+      <span title="Victory Points">VP</span>
+      <span title="Settlements">Settlements</span>
+      <span title="Cities">Cities</span>
+      <span title="Metropolis">Metro</span>
+      <span title="Longest Road">Road</span>
+    `;
+  }
+  container.appendChild(header);
+
+  for (let i = 0; i < div; i++) {
+    const p = seedPlacements[i] || {};
+    const row = document.createElement('div');
+    row.className = 'edit-placement-row';
+
+    if (isSimpleMode) {
+      row.style.gridTemplateColumns = '1fr 2fr';
+      row.style.minWidth = '0';
+      const roleLabel = document.createElement('div');
+      roleLabel.className = 'rank-label';
+      roleLabel.innerText = i === 0 ? 'Winner' : 'Participant';
+      row.appendChild(roleLabel);
+    } else {
+      const placeSelect = document.createElement('select');
+      placeSelect.className = 'edit-place-select';
+      for (let rank = 1; rank <= div; rank++) {
+        const opt = document.createElement('option');
+        opt.value = String(rank);
+        opt.textContent = `${rank}${getOrdinal(rank)}`;
+        placeSelect.appendChild(opt);
+      }
+      const defaultRank = p.place !== undefined && p.place !== null ? Math.min(Math.max(1, parseInt(p.place, 10) || (i + 1)), div) : (i + 1);
+      placeSelect.value = String(defaultRank);
+      row.appendChild(placeSelect);
+    }
+
+    const playerSelect = document.createElement('select');
+    playerSelect.className = 'edit-player-select';
+    playerSelect.required = true;
+    playerSelect.innerHTML = '<option value="">-- Player --</option>' +
+      playersList.map(pl => `<option value="${escapeHtml(pl.id)}">${escapeHtml(pl.name)}</option>`).join('');
+
+    if (p.playerId || p.playerName) {
+      const matched = playersList.find(pl =>
+        (p.playerId && pl.id === p.playerId) ||
+        (p.playerName && pl.name.toLowerCase() === p.playerName.toLowerCase())
+      );
+      if (matched) {
+        playerSelect.value = matched.id;
+      } else if (p.playerId && p.playerName) {
+        const fallbackOpt = document.createElement('option');
+        fallbackOpt.value = p.playerId;
+        fallbackOpt.textContent = p.playerName;
+        playerSelect.appendChild(fallbackOpt);
+        playerSelect.value = p.playerId;
+      }
+    }
+    row.appendChild(playerSelect);
+
+    if (!isSimpleMode) {
+      const vpInput = document.createElement('input');
+      vpInput.type = 'number';
+      vpInput.placeholder = 'VP';
+      vpInput.min = '0';
+      vpInput.max = '30';
+      vpInput.className = 'edit-vp-input';
+      if (p.victoryPoints !== null && p.victoryPoints !== undefined) {
+        vpInput.value = String(p.victoryPoints);
+      }
+      vpInput.addEventListener('input', autoRankEditPlacementsByVp);
+
+      const settlementsInput = document.createElement('input');
+      settlementsInput.type = 'number';
+      settlementsInput.placeholder = 'Set';
+      settlementsInput.min = '0';
+      settlementsInput.max = '10';
+      settlementsInput.className = 'edit-settlements-input';
+      if (p.settlements !== null && p.settlements !== undefined) {
+        settlementsInput.value = String(p.settlements);
+      }
+
+      const citiesInput = document.createElement('input');
+      citiesInput.type = 'number';
+      citiesInput.placeholder = 'City';
+      citiesInput.min = '0';
+      citiesInput.max = '10';
+      citiesInput.className = 'edit-cities-input';
+      if (p.cities !== null && p.cities !== undefined) {
+        citiesInput.value = String(p.cities);
+      }
+
+      const metropolisInput = document.createElement('input');
+      metropolisInput.type = 'number';
+      metropolisInput.placeholder = 'Metro';
+      metropolisInput.min = '0';
+      metropolisInput.max = '5';
+      metropolisInput.className = 'edit-metropolis-input';
+      if (p.metropolis !== null && p.metropolis !== undefined) {
+        if (typeof p.metropolis === 'boolean') {
+          metropolisInput.value = p.metropolis ? '1' : '0';
+        } else {
+          metropolisInput.value = String(p.metropolis);
+        }
+      }
+
+      const longestRoadCheckbox = document.createElement('input');
+      longestRoadCheckbox.type = 'checkbox';
+      longestRoadCheckbox.className = 'edit-longest-road-checkbox';
+      longestRoadCheckbox.checked = Boolean(p.longestRoad);
+
+      row.appendChild(vpInput);
+      row.appendChild(settlementsInput);
+      row.appendChild(citiesInput);
+      row.appendChild(metropolisInput);
+      row.appendChild(longestRoadCheckbox);
+    }
+
+    container.appendChild(row);
+  }
+}
+
+async function handleEditMatchSubmit(e) {
+  e.preventDefault();
+  if (!isCurrentUserAdmin()) return;
+
+  const errorDiv = document.getElementById('editMatchError');
+  const saveBtn = document.getElementById('saveEditMatchBtn');
+  const showEditError = (msg) => {
+    if (errorDiv) {
+      errorDiv.textContent = msg;
+      errorDiv.style.display = 'block';
+    }
+  };
+
+  if (errorDiv) {
+    errorDiv.style.display = 'none';
+    errorDiv.textContent = '';
+  }
+
+  const matchId = document.getElementById('editMatchId').value;
+  const division = parseInt(document.getElementById('editDivisionSelect').value, 10);
+  const isSimpleMatch = document.getElementById('editModeSimple').checked;
+  const dateVal = document.getElementById('editMatchDate').value;
+  const rows = document.querySelectorAll('#editPlacementInputsContainer .edit-placement-row');
+
+  if (!dateVal) {
+    showEditError('Please specify the date and time played.');
+    return;
+  }
+
+  const playedAtDate = new Date(dateVal);
+  if (isNaN(playedAtDate.getTime())) {
+    showEditError('Invalid date and time format.');
+    return;
+  }
+
+  const placements = [];
+  const chosenPlayerIds = new Set();
+
+  for (let i = 0; i < rows.length; i++) {
+    const select = rows[i].querySelector('.edit-player-select');
+    const playerId = select ? select.value : '';
+    const playerName = select && select.selectedIndex >= 0 ? select.options[select.selectedIndex].text : '';
+
+    if (!playerId) {
+      showEditError('Please assign a player to all placements.');
+      return;
+    }
+    if (chosenPlayerIds.has(playerId)) {
+      showEditError('Each player can only be assigned to one placement per match.');
+      return;
+    }
+    chosenPlayerIds.add(playerId);
+
+    if (isSimpleMatch) {
+      placements.push({
+        playerId,
+        playerName,
+        place: i === 0 ? 1 : 2,
+        victoryPoints: null,
+        settlements: null,
+        cities: null,
+        metropolis: null,
+        longestRoad: null
+      });
+    } else {
+      const placeVal = parseInt(rows[i].querySelector('.edit-place-select').value, 10);
+      const vpVal = rows[i].querySelector('.edit-vp-input').value;
+      const settlementsVal = rows[i].querySelector('.edit-settlements-input').value;
+      const citiesVal = rows[i].querySelector('.edit-cities-input').value;
+      const metropolisVal = rows[i].querySelector('.edit-metropolis-input').value;
+      const longestRoadChecked = rows[i].querySelector('.edit-longest-road-checkbox').checked;
+
+      const hasStats = settlementsVal !== '' || citiesVal !== '' || metropolisVal !== '' || longestRoadChecked;
+
+      placements.push({
+        playerId,
+        playerName,
+        place: placeVal,
+        victoryPoints: vpVal !== '' ? parseInt(vpVal, 10) : null,
+        settlements: hasStats ? (parseInt(settlementsVal, 10) || 0) : null,
+        cities: hasStats ? (parseInt(citiesVal, 10) || 0) : null,
+        metropolis: hasStats ? (parseInt(metropolisVal, 10) || 0) : null,
+        longestRoad: hasStats ? longestRoadChecked : null
+      });
+    }
+  }
+
+  if (!isSimpleMatch) {
+    const firstPlaceCount = placements.filter(p => p.place === 1).length;
+    if (firstPlaceCount !== 1) {
+      showEditError('Exactly one player must be assigned 1st place (Winner).');
+      return;
+    }
+    placements.sort((a, b) => a.place - b.place || (b.victoryPoints || 0) - (a.victoryPoints || 0));
+  }
+
+  const token = localStorage.getItem('catan_token');
+  if (!token) {
+    showEditError('Admin authentication required.');
+    return;
+  }
+
+  const isInterimMatch = !!(document.getElementById('editIsInterimMatch') && document.getElementById('editIsInterimMatch').checked);
+  const isVacantMatch = !!(document.getElementById('editIsVacantMatch') && document.getElementById('editIsVacantMatch').checked);
+
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+  }
+
+  try {
+    const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        division,
+        placements,
+        playedAt: playedAtDate.toISOString(),
+        isSimpleMatch,
+        isInterimMatch,
+        isVacantMatch
+      })
+    });
+
+    if (!res.ok) {
+      const errData = await res.json();
+      showEditError(errData.error || 'Failed to update match.');
+      return;
+    }
+
+    document.getElementById('editMatchModal').classList.remove('active');
+    await updateDashboard();
+  } catch (err) {
+    showEditError('Network error while updating match.');
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Changes';
+    }
+  }
+}
+
+// --- ADMIN DELETE MATCH MODAL ---
+function initDeleteMatchModal() {
+  const modal = document.getElementById('deleteMatchModal');
+  const closeBtn = document.getElementById('closeDeleteMatchModal');
+  const cancelBtn = document.getElementById('cancelDeleteMatchBtn');
+  const confirmBtn = document.getElementById('confirmDeleteMatchBtn');
+
+  if (!modal) return;
+
+  const closeModal = () => modal.classList.remove('active');
+
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeModal();
+  });
+  if (confirmBtn) confirmBtn.addEventListener('click', handleConfirmDeleteMatch);
+}
+
+function openDeleteMatchModal(matchId) {
+  if (!isCurrentUserAdmin()) return;
+
+  const match = matchesList.find(m => m.id === matchId);
+  if (!match) return;
+
+  const modal = document.getElementById('deleteMatchModal');
+  const errorDiv = document.getElementById('deleteMatchError');
+  const summaryEl = document.getElementById('deleteMatchSummary');
+  const idInput = document.getElementById('deleteMatchId');
+
+  if (!modal || !idInput) return;
+
+  if (errorDiv) {
+    errorDiv.style.display = 'none';
+    errorDiv.textContent = '';
+  }
+
+  const dateStr = new Date(match.playedAt).toLocaleDateString('en-US', {
+    year: 'numeric', month: 'short', day: 'numeric'
+  });
+  const winner = (match.placements || []).find(p => p.place === 1);
+  const winnerName = winner ? winner.playerName : 'Unknown';
+
+  idInput.value = match.id;
+  if (summaryEl) {
+    summaryEl.textContent = `${match.division}-Player Match on ${dateStr} — Winner: ${winnerName}`;
+  }
+  modal.classList.add('active');
+}
+
+async function handleConfirmDeleteMatch() {
+  if (!isCurrentUserAdmin()) return;
+
+  const matchId = document.getElementById('deleteMatchId').value;
+  const errorDiv = document.getElementById('deleteMatchError');
+  const confirmBtn = document.getElementById('confirmDeleteMatchBtn');
+
+  const showDeleteError = (msg) => {
+    if (errorDiv) {
+      errorDiv.textContent = msg;
+      errorDiv.style.display = 'block';
+    }
+  };
+
+  if (errorDiv) {
+    errorDiv.style.display = 'none';
+    errorDiv.textContent = '';
+  }
+
+  const token = localStorage.getItem('catan_token');
+  if (!token) {
+    showDeleteError('Admin authentication required.');
+    return;
+  }
+
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Deleting...';
+  }
+
+  try {
+    const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    });
+
+    if (!res.ok) {
+      const errData = await res.json();
+      showDeleteError(errData.error || 'Failed to delete match.');
+      return;
+    }
+
+    document.getElementById('deleteMatchModal').classList.remove('active');
+    const editModal = document.getElementById('editMatchModal');
+    if (editModal) editModal.classList.remove('active');
+    await updateDashboard();
+  } catch (err) {
+    showDeleteError('Network error while deleting match.');
+  } finally {
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = 'Delete Match';
+    }
+  }
 }
