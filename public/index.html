@@ -10,6 +10,17 @@
 
 <body>
 
+  <!-- STICKY SEASON TOGGLE BAR -->
+  <div class="season-sticky-bar" id="seasonStickyBar" role="region" aria-label="Season Filter">
+    <span class="season-bar-label">Season:</span>
+    <div class="season-toggle-group" id="seasonToggleGroup">
+      <button type="button" class="season-btn" data-season="1" title="Beginning – Nov 22, 2026">Season 1</button>
+      <button type="button" class="season-btn active" data-season="2" title="Nov 23, 2026 – Present">Season 2</button>
+      <button type="button" class="season-btn" data-season="all" title="All Matches">All-Time</button>
+    </div>
+    <span class="season-range-badge" id="activeSeasonRange">Nov 23, 2026 – Present</span>
+  </div>
+
   <header class="tactile-header">
     <img src="images/Catan-title-logo-NEW.png" alt="Catan Lineal Championship" class="main-logo">
     <p>The Victor's Almanac</p>
@@ -34,6 +45,14 @@
       <section class="catan-card board-box">
         <h2 class="section-title">Current Division Champions</h2>
         <div class="crowns-row" id="crownsContainer">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+      <!-- SEASON STATS SUMMARY (HOME) -->
+      <section class="catan-card season-summary-box">
+        <h2 class="section-title" id="homeSeasonSummaryTitle">Season 2 Stats</h2>
+        <div class="season-summary-grid" id="homeSeasonSummaryGrid">
           <!-- Populated by JS -->
         </div>
       </section>
@@ -194,6 +213,14 @@
         </form>
       </section>
 
+      <!-- SEASON STATS SUMMARY (MATCH CENTER) -->
+      <section class="catan-card season-summary-box">
+        <h2 class="section-title" id="mcSeasonSummaryTitle">Season 2 Stats</h2>
+        <div class="season-summary-grid" id="mcSeasonSummaryGrid">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
       <!-- LEADERBOARDS & STATS -->
       <section class="catan-card stats-box">
         <h2 class="section-title">Leaderboard & Player Stats</h2>
@@ -263,6 +290,9 @@
 
       <!-- ADMIN: DIVISION CHAMPION PHOTO SELECTION SECTION -->
       <section class="catan-card board-box admin-champion-photo-box" id="adminChampionPhotoSection" style="display: none;">
+        <div class="admin-photo-tools-header">
+          <button type="button" id="adminManagePlayerPhotosBtn" class="retro-btn btn-secondary">Manage Player Pictures</button>
+        </div>
         <h2 class="section-title collapsible-header" id="adminChampionPhotoHeader" style="cursor: pointer; user-select: none;">
           Set Division Champion Picture <span class="toggle-icon">►</span>
         </h2>
@@ -509,6 +539,55 @@
         <button type="button" id="cancelDeleteMatchBtn" class="retro-btn btn-cancel">Cancel</button>
         <button type="button" id="confirmDeleteMatchBtn" class="retro-btn btn-danger">Delete Match</button>
       </div>
+    </div>
+  </div>
+
+  <!-- PLAYER PICTURE MODAL (Logged-in player for self, Admin for any player) -->
+  <div id="playerPhotoModal" class="modal-overlay">
+    <div class="modal-content catan-card player-photo-modal-content">
+      <span class="modal-close" id="closePlayerPhotoModal">&times;</span>
+      <h2 class="section-title">Player Picture</h2>
+      <div id="playerPhotoError" class="auth-error" style="display: none;"></div>
+      <div id="playerPhotoSuccess" class="player-photo-success" style="display: none;"></div>
+      <form id="playerPhotoForm">
+        <div class="form-group" id="playerPhotoSelectGroup" style="display: none;">
+          <label for="playerPhotoTargetSelect">Select Player:</label>
+          <select id="playerPhotoTargetSelect"></select>
+        </div>
+        <div class="form-group" id="playerPhotoStaticGroup" style="display: none;">
+          <label>Linked Player:</label>
+          <div id="playerPhotoStaticName" class="player-photo-static-name"></div>
+        </div>
+
+        <div class="player-photo-preview-wrap">
+          <img id="playerPhotoPreviewImg" src="" alt="Player Picture Preview" style="display: none;">
+          <div id="playerPhotoEmptyMsg" class="player-photo-empty-msg">No picture linked to this player yet.</div>
+        </div>
+
+        <div class="form-group">
+          <label for="playerPhotoFileInput">Upload New Picture:</label>
+          <div class="file-input-wrapper">
+            <input type="file" id="playerPhotoFileInput" accept="image/*">
+            <span class="file-custom-btn">Choose Image</span>
+            <span id="playerPhotoFileNameLabel" class="file-name-label">No file chosen</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="playerPhotoGallerySelect">Or Choose Existing Gallery Picture:</label>
+          <select id="playerPhotoGallerySelect" class="gallery-match-select">
+            <option value="">-- Select from Gallery --</option>
+          </select>
+        </div>
+
+        <div class="edit-match-actions">
+          <button type="button" id="clearPlayerPhotoBtn" class="retro-btn btn-cancel">Remove Picture</button>
+          <div class="edit-match-actions-right">
+            <button type="button" id="cancelPlayerPhotoBtn" class="retro-btn btn-cancel">Close</button>
+            <button type="submit" id="savePlayerPhotoBtn" class="retro-btn btn-primary">Save Picture</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 

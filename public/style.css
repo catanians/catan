@@ -1871,3 +1871,200 @@ input[type="datetime-local"]:focus {
     align-items: stretch;
   }
 }
+
+/* ==========================================
+   STICKY SEASON TOGGLE BAR (Top-Right)
+   ========================================== */
+.season-sticky-bar {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  background-color: #f7c543;
+  border: 3px solid #A81B1B;
+  border-radius: 4px;
+  padding: 10px 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  max-width: calc(100vw - 28px);
+  box-sizing: border-box;
+}
+
+.season-bar-label {
+  display: none;
+}
+
+.season-toggle-group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.season-btn {
+  background-color: #FDF6E3;
+  color: #A81B1B;
+  border: 2px solid #A81B1B;
+  padding: 5px 12px;
+  font-family: var(--font-tactile);
+  font-weight: bold;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.season-btn:hover {
+  background-color: #A81B1B;
+  color: #f7c543;
+}
+
+.season-btn.active {
+  background-color: #A81B1B;
+  color: #f7c543;
+  border-color: #7A1A1A;
+}
+
+.season-range-badge {
+  font-family: var(--font-data);
+  font-size: 0.8rem;
+  font-weight: bold;
+  color: #f7c543;
+  background-color: #A81B1B;
+  border: 1px solid #7A1A1A;
+  padding: 3px 8px;
+}
+
+/* ==========================================
+   SEASON SUMMARY STATS CARDS
+   ========================================== */
+.season-summary-box {
+  grid-column: 1 / -1;
+}
+
+.season-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 14px;
+}
+
+.season-stat-card {
+  background: #fff;
+  border: 2px solid var(--color-border);
+  padding: 14px 12px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.08);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.season-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 4px 6px 12px rgba(0, 0, 0, 0.15);
+  border-color: #233C8A;
+}
+
+.season-stat-label {
+  font-size: 0.78rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-wood);
+  margin-bottom: 6px;
+}
+
+.season-stat-value {
+  font-family: var(--font-header);
+  font-size: 1.35rem;
+  font-weight: bold;
+  color: #233C8A;
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.season-stat-sub {
+  margin-top: 4px;
+  font-size: 0.82rem;
+  color: #555;
+  font-style: italic;
+}
+
+/* ==========================================
+   PLAYER PICTURE MODAL & CONTROLS
+   ========================================== */
+.admin-photo-tools-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+
+.player-photo-modal-content {
+  max-width: 520px;
+  width: 92%;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.player-photo-static-name {
+  font-family: var(--font-header);
+  font-size: 1.15rem;
+  font-weight: bold;
+  color: #233C8A;
+}
+
+.player-photo-preview-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 120px;
+  margin-bottom: 16px;
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.04);
+  border: 2px dashed var(--color-border);
+}
+
+.player-photo-preview-wrap img {
+  max-height: 170px;
+  max-width: 100%;
+  border-radius: 6px;
+  border: 2px solid var(--color-border);
+  object-fit: cover;
+}
+
+.player-photo-empty-msg {
+  color: var(--color-wood);
+  font-style: italic;
+  font-size: 0.92rem;
+}
+
+.player-photo-success {
+  background-color: #d4edda;
+  color: #155724;
+  border: 2px solid #c3e6cb;
+  padding: 10px;
+  margin-bottom: 15px;
+  font-family: var(--font-data);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .season-sticky-bar {
+    top: 8px;
+    right: 8px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .season-btn {
+    padding: 4px 8px;
+    font-size: 0.8rem;
+  }
+  .season-range-badge {
+    font-size: 0.72rem;
+    padding: 2px 6px;
+  }
+}

@@ -553,6 +553,339 @@ const crownService = {
       const divNum = parseInt(divKey, 10);
       await this.updateCrownPhoto(divNum, customPhotos[divKey]);
     }
+  },
+
+  simulateCrownsForMatches(matches) {
+    const sortedMatches = [...(matches || [])].sort((a, b) => new Date(a.playedAt) - new Date(b.playedAt));
+    const crownsByDiv = {};
+    const reigns = [];
+    const timelineByDivision = { 4: [], 5: [], 6: [] };
+
+    const endActiveReign = (division, playerId, matchId, playedAt) => {
+      const active = reigns.find(
+        r => r.division === division && r.playerId === playerId && r.endedMatchId === null
+      );
+      if (active) {
+        active.endedMatchId = matchId;
+        active.endedAt = playedAt;
+      }
+    };
+
+    for (const match of sortedMatches) {
+      const division = match.division;
+      const placements = match.placements || [];
+      const winner = placements.find(p => p.place === 1);
+      if (!winner) continue;
+
+      let crownState = crownsByDiv[division] || null;
+      const interimHolderBefore = crownState ? crownState.interimHolderId : null;
+      let crownResult = null;
+
+      if (!crownState) {
+        crownState = {
+          id: `crown_division_${division}`,
+          partitionKey: 'CROWN',
+          type: 'crown_state',
+          division,
+          currentHolderId: winner.playerId,
+          currentHolderName: winner.playerName,
+          acquiredMatchId: match.id,
+          acquiredAt: match.playedAt,
+          defensesCount: 0,
+          interimHolderId: null,
+          interimHolderName: null,
+          interimAcquiredAt: null,
+          interimConsecutiveWins: 0
+        };
+        crownsByDiv[division] = crownState;
+
+        reigns.push({
+          id: `sim_reign_${division}_${reigns.length + 1}`,
+          partitionKey: 'CROWN_REIGN',
+          type: 'crown_reign',
+          division,
+          playerId: winner.playerId,
+          playerName: winner.playerName,
+          startedMatchId: match.id,
+          startedAt: match.playedAt,
+          endedMatchId: null,
+          endedAt: null,
+          successfulDefenses: 0
+        });
+
+        crownResult = {
+          crownChallenged: true,
+          crownDefended: false,
+          crownHolderBefore: null,
+          crownHolderAfter: winner.playerId,
+          interimHolderBefore,
+          interimHolderAfter: null,
+          interimUpdated: false,
+          interimPromotion: false
+        };
+      } else if (match.isVacantMatch) {
+        const previousHolderId = crownState.currentHolderId;
+        if (previousHolderId) {
+          endActiveReign(division, previousHolderId, match.id, match.playedAt);
+        }
+
+        reigns.push({
+          id: `sim_reign_${division}_${reigns.length + 1}`,
+          partitionKey: 'CROWN_REIGN',
+          type: 'crown_reign',
+          division,
+          playerId: winner.playerId,
+          playerName: winner.playerName,
+          startedMatchId: match.id,
+          startedAt: match.playedAt,
+          endedMatchId: null,
+          endedAt: null,
+          successfulDefenses: 0
+        });
+
+        crownState.currentHolderId = winner.playerId;
+        crownState.currentHolderName = winner.playerName;
+        crownState.acquiredMatchId = match.id;
+        crownState.acquiredAt = match.playedAt;
+        crownState.defensesCount = 0;
+        crownState.interimHolderId = null;
+        crownState.interimHolderName = null;
+        crownState.interimAcquiredAt = null;
+        crownState.interimConsecutiveWins = 0;
+
+        crownResult = {
+          crownChallenged: true,
+          crownDefended: false,
+          crownHolderBefore: previousHolderId,
+          crownHolderAfter: winner.playerId,
+          interimHolderBefore,
+          interimHolderAfter: null,
+          interimUpdated: false,
+          interimPromotion: false
+        };
+      } else if (match.isInterimMatch) {
+        if (winner.playerId === crownState.interimHolderId) {
+          crownState.interimConsecutiveWins += 1;
+          if (crownState.interimConsecutiveWins >= 2) {
+            const previousHolderId = crownState.currentHolderId;
+            if (previousHolderId) {
+              endActiveReign(division, previousHolderId, match.id, match.playedAt);
+            }
+
+            reigns.push({
+              id: `sim_reign_${division}_${reigns.length + 1}`,
+              partitionKey: 'CROWN_REIGN',
+              type: 'crown_reign',
+              division,
+              playerId: winner.playerId,
+              playerName: winner.playerName,
+              startedMatchId: match.id,
+              startedAt: match.playedAt,
+              endedMatchId: null,
+              endedAt: null,
+              successfulDefenses: 0,
+              wasInterim: true
+            });
+
+            crownState.currentHolderId = winner.playerId;
+            crownState.currentHolderName = winner.playerName;
+            crownState.acquiredMatchId = match.id;
+            crownState.acquiredAt = match.playedAt;
+            crownState.defensesCount = 0;
+            crownState.interimHolderId = null;
+            crownState.interimHolderName = null;
+            crownState.interimAcquiredAt = null;
+            crownState.interimConsecutiveWins = 0;
+
+            crownResult = {
+              crownChallenged: true,
+              crownDefended: false,
+              crownHolderBefore: previousHolderId,
+              crownHolderAfter: winner.playerId,
+              interimPromotion: true,
+              interimHolderBefore,
+              interimHolderAfter: null,
+              interimUpdated: false
+            };
+          } else {
+            crownResult = {
+              crownChallenged: false,
+              crownDefended: false,
+              crownHolderBefore: crownState.currentHolderId,
+              crownHolderAfter: crownState.currentHolderId,
+              interimUpdated: true,
+              interimHolderBefore,
+              interimHolderAfter: crownState.interimHolderId,
+              interimPromotion: false
+            };
+          }
+        } else {
+          crownState.interimHolderId = winner.playerId;
+          crownState.interimHolderName = winner.playerName;
+          crownState.interimAcquiredAt = match.playedAt;
+          crownState.interimConsecutiveWins = 1;
+
+          crownResult = {
+            crownChallenged: false,
+            crownDefended: false,
+            crownHolderBefore: crownState.currentHolderId,
+            crownHolderAfter: crownState.currentHolderId,
+            interimUpdated: true,
+            interimHolderBefore,
+            interimHolderAfter: crownState.interimHolderId,
+            interimPromotion: false
+          };
+        }
+      } else {
+        const currentHolderId = crownState.currentHolderId;
+        const isHolderPresent = placements.some(p => p.playerId === currentHolderId);
+
+        if (isHolderPresent) {
+          crownState.interimHolderId = null;
+          crownState.interimHolderName = null;
+          crownState.interimAcquiredAt = null;
+          crownState.interimConsecutiveWins = 0;
+
+          if (winner.playerId === currentHolderId) {
+            crownState.defensesCount += 1;
+            const active = reigns.find(
+              r => r.division === division && r.playerId === currentHolderId && r.endedMatchId === null
+            );
+            if (active) active.successfulDefenses += 1;
+
+            crownResult = {
+              crownChallenged: true,
+              crownDefended: true,
+              crownHolderBefore: currentHolderId,
+              crownHolderAfter: currentHolderId,
+              interimHolderBefore,
+              interimHolderAfter: null,
+              interimUpdated: false,
+              interimPromotion: false
+            };
+          } else {
+            const previousHolderId = currentHolderId;
+            endActiveReign(division, currentHolderId, match.id, match.playedAt);
+
+            reigns.push({
+              id: `sim_reign_${division}_${reigns.length + 1}`,
+              partitionKey: 'CROWN_REIGN',
+              type: 'crown_reign',
+              division,
+              playerId: winner.playerId,
+              playerName: winner.playerName,
+              startedMatchId: match.id,
+              startedAt: match.playedAt,
+              endedMatchId: null,
+              endedAt: null,
+              successfulDefenses: 0
+            });
+
+            crownState.currentHolderId = winner.playerId;
+            crownState.currentHolderName = winner.playerName;
+            crownState.acquiredMatchId = match.id;
+            crownState.acquiredAt = match.playedAt;
+            crownState.defensesCount = 0;
+
+            crownResult = {
+              crownChallenged: true,
+              crownDefended: false,
+              crownHolderBefore: previousHolderId,
+              crownHolderAfter: winner.playerId,
+              interimHolderBefore,
+              interimHolderAfter: null,
+              interimUpdated: false,
+              interimPromotion: false
+            };
+          }
+        } else {
+          if (winner.playerId === crownState.interimHolderId) {
+            crownState.interimConsecutiveWins += 1;
+            if (crownState.interimConsecutiveWins >= 2) {
+              const previousHolderId = crownState.currentHolderId;
+              endActiveReign(division, previousHolderId, match.id, match.playedAt);
+
+              reigns.push({
+                id: `sim_reign_${division}_${reigns.length + 1}`,
+                partitionKey: 'CROWN_REIGN',
+                type: 'crown_reign',
+                division,
+                playerId: winner.playerId,
+                playerName: winner.playerName,
+                startedMatchId: match.id,
+                startedAt: match.playedAt,
+                endedMatchId: null,
+                endedAt: null,
+                successfulDefenses: 0,
+                wasInterim: true
+              });
+
+              crownState.currentHolderId = winner.playerId;
+              crownState.currentHolderName = winner.playerName;
+              crownState.acquiredMatchId = match.id;
+              crownState.acquiredAt = match.playedAt;
+              crownState.defensesCount = 0;
+              crownState.interimHolderId = null;
+              crownState.interimHolderName = null;
+              crownState.interimAcquiredAt = null;
+              crownState.interimConsecutiveWins = 0;
+
+              crownResult = {
+                crownChallenged: true,
+                crownDefended: false,
+                crownHolderBefore: previousHolderId,
+                crownHolderAfter: winner.playerId,
+                interimPromotion: true,
+                interimHolderBefore,
+                interimHolderAfter: null,
+                interimUpdated: false
+              };
+            } else {
+              crownResult = {
+                crownChallenged: false,
+                crownDefended: false,
+                crownHolderBefore: crownState.currentHolderId,
+                crownHolderAfter: crownState.currentHolderId,
+                interimUpdated: true,
+                interimHolderBefore,
+                interimHolderAfter: crownState.interimHolderId,
+                interimPromotion: false
+              };
+            }
+          } else {
+            crownState.interimHolderId = winner.playerId;
+            crownState.interimHolderName = winner.playerName;
+            crownState.interimAcquiredAt = match.playedAt;
+            crownState.interimConsecutiveWins = 1;
+
+            crownResult = {
+              crownChallenged: false,
+              crownDefended: false,
+              crownHolderBefore: crownState.currentHolderId,
+              crownHolderAfter: crownState.currentHolderId,
+              interimUpdated: true,
+              interimHolderBefore,
+              interimHolderAfter: crownState.interimHolderId,
+              interimPromotion: false
+            };
+          }
+        }
+      }
+
+      if (crownResult && (crownResult.crownChallenged || crownResult.crownDefended || crownResult.interimUpdated)) {
+        if (!timelineByDivision[division]) timelineByDivision[division] = [];
+        timelineByDivision[division].push({
+          ...match,
+          ...crownResult
+        });
+      }
+    }
+
+    return {
+      crowns: Object.values(crownsByDiv),
+      reigns,
+      timelineByDivision
+    };
   }
 };
 

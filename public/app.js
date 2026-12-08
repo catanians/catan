@@ -1,10 +1,18 @@
 let activeTab = 'global';
 let activeWinnerTab = 'global';
+let activeSeason = '2';
 let playersList = [];
 let currentUser = null;
 let matchesList = [];
+let allMatchesList = [];
 let latestCrowns = [];
 let currentLeaderboardStats = [];
+
+const SEASON_META = {
+  '1': { label: 'Season 1', rangeLabel: 'Beginning – Nov 22, 2026' },
+  '2': { label: 'Season 2', rangeLabel: 'Nov 23, 2026 – Present' },
+  all: { label: 'All-Time', rangeLabel: 'All Matches' }
+};
 let sortState = {
   column: null,
   direction: 'none'
@@ -111,9 +119,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Init Gallery
+  initSeasonToggle();
   initGallery();
   initEditMatchModal();
   initDeleteMatchModal();
+  initPlayerPhotoModal();
 
   // Page-level tab navigation
   document.querySelectorAll('.page-tab-btn').forEach(btn => {
@@ -253,6 +263,105 @@ async function updateDashboard() {
     await renderLineage(activeLineageTab.dataset.div);
   }
   renderHexBoard(playersList);
+}
+
+function initSeasonToggle() {
+  const buttons = document.querySelectorAll('#seasonToggleGroup .season-btn');
+  const rangeEl = document.getElementById('activeSeasonRange');
+  if (!buttons || buttons.length === 0) return;
+
+  const updateActiveUi = () => {
+    buttons.forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.season === activeSeason);
+    });
+    if (rangeEl && SEASON_META[activeSeason]) {
+      rangeEl.textContent = SEASON_META[activeSeason].rangeLabel;
+    }
+  };
+
+  updateActiveUi();
+
+  buttons.forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const nextSeason = btn.dataset.season;
+      if (!nextSeason || nextSeason === activeSeason) return;
+      activeSeason = nextSeason;
+      updateActiveUi();
+      await updateDashboard();
+    });
+  });
+}
+
+function formatNamesList(names) {
+  if (!names || names.length === 0) return '-';
+  return names.join(', ');
+}
+
+function renderSeasonSummary(summary, seasonMeta) {
+  const meta = seasonMeta || SEASON_META[activeSeason] || SEASON_META['2'];
+  const titleText = `${meta.label} Stats`;
+
+  const targets = [
+    { titleId: 'homeSeasonSummaryTitle', gridId: 'homeSeasonSummaryGrid' },
+    { titleId: 'mcSeasonSummaryTitle', gridId: 'mcSeasonSummaryGrid' }
+  ];
+
+  const safeSummary = summary || {
+    gamesPlayed: 0,
+    divisionCounts: { 4: 0, 5: 0, 6: 0 },
+    mostWinningPlayer: null,
+    highestWinRate: null,
+    longestWinStreak: null,
+    highestAvgVps: null,
+    mostActivePlayer: null
+  };
+
+  const divs = safeSummary.divisionCounts || { 4: 0, 5: 0, 6: 0 };
+  const topWin = safeSummary.mostWinningPlayer;
+  const bestWr = safeSummary.highestWinRate;
+  const bestStreak = safeSummary.longestWinStreak;
+  const bestVp = safeSummary.highestAvgVps;
+  const mostActive = safeSummary.mostActivePlayer;
+
+  const cardsHtml = `
+    <div class="season-stat-card">
+      <div class="season-stat-label">Games Played</div>
+      <div class="season-stat-value">${safeSummary.gamesPlayed}</div>
+      <div class="season-stat-sub">4P: ${divs[4] || 0} &bull; 5P: ${divs[5] || 0} &bull; 6P: ${divs[6] || 0}</div>
+    </div>
+    <div class="season-stat-card">
+      <div class="season-stat-label">Most Winning Player</div>
+      <div class="season-stat-value">${topWin ? escapeHtml(formatNamesList(topWin.names)) : '-'}</div>
+      <div class="season-stat-sub">${topWin ? `${topWin.wins} win${topWin.wins === 1 ? '' : 's'}` : 'No wins recorded'}</div>
+    </div>
+    <div class="season-stat-card">
+      <div class="season-stat-label">Highest Win Rate (&gt;3 Games)</div>
+      <div class="season-stat-value">${bestWr ? `${(bestWr.winRate * 100).toFixed(1)}%` : '-'}</div>
+      <div class="season-stat-sub">${bestWr ? `${escapeHtml(formatNamesList(bestWr.names))} (${bestWr.wins}/${bestWr.games})` : 'Requires 4+ games'}</div>
+    </div>
+    <div class="season-stat-card">
+      <div class="season-stat-label">Longest Win Streak</div>
+      <div class="season-stat-value">${bestStreak ? `${bestStreak.maxStreak}` : '-'}</div>
+      <div class="season-stat-sub">${bestStreak ? escapeHtml(formatNamesList(bestStreak.names)) : 'No streaks yet'}</div>
+    </div>
+    <div class="season-stat-card">
+      <div class="season-stat-label">Highest Avg VPs</div>
+      <div class="season-stat-value">${bestVp ? escapeHtml(String(bestVp.avgVps)) : '-'}</div>
+      <div class="season-stat-sub">${bestVp ? escapeHtml(formatNamesList(bestVp.names)) : 'No detailed VPs'}</div>
+    </div>
+    <div class="season-stat-card">
+      <div class="season-stat-label">Most Games Played</div>
+      <div class="season-stat-value">${mostActive ? escapeHtml(formatNamesList(mostActive.names)) : '-'}</div>
+      <div class="season-stat-sub">${mostActive ? `${mostActive.games} game${mostActive.games === 1 ? '' : 's'}` : 'No games yet'}</div>
+    </div>
+  `;
+
+  targets.forEach(({ titleId, gridId }) => {
+    const titleEl = document.getElementById(titleId);
+    const gridEl = document.getElementById(gridId);
+    if (titleEl) titleEl.textContent = titleText;
+    if (gridEl) gridEl.innerHTML = cardsHtml;
+  });
 }
 
 function getStatNumericValue(val) {
@@ -454,7 +563,8 @@ function setupLeaderboardSortListeners() {
 }
 
 async function renderLeaderboard() {
-  const endpoint = activeTab === 'global' ? '/api/stats' : `/api/stats/${activeTab}`;
+  const baseEndpoint = activeTab === 'global' ? '/api/stats' : `/api/stats/${activeTab}`;
+  const endpoint = `${baseEndpoint}?season=${encodeURIComponent(activeSeason)}`;
   const tbody = document.getElementById('leaderboardBody');
   tbody.innerHTML = '<tr><td colspan="12">Loading stats...</td></tr>';
 
@@ -462,6 +572,10 @@ async function renderLeaderboard() {
     const res = await fetch(endpoint);
     const data = await res.json();
     currentLeaderboardStats = data.playerStats || [];
+
+    if (activeTab === 'global' || data.seasonSummary) {
+      renderSeasonSummary(data.seasonSummary, data.seasonMeta);
+    }
 
     updateSortHeadersUI();
     displayLeaderboardRows();
@@ -477,8 +591,10 @@ async function renderCrownsAndLineage() {
   timeline.innerHTML = 'Loading lineage...';
 
   try {
-    const res = await fetch('/api/stats');
+    const res = await fetch(`/api/stats?season=${encodeURIComponent(activeSeason)}`);
     const data = await res.json();
+
+    renderSeasonSummary(data.seasonSummary, data.seasonMeta);
 
     if (galleryImages.length === 0) {
       try {
@@ -486,22 +602,23 @@ async function renderCrownsAndLineage() {
         galleryImages = await gRes.json();
       } catch (e) {}
     }
-    if (matchesList.length === 0) {
+    if (allMatchesList.length === 0) {
       try {
         const mRes = await fetch('/api/matches');
-        matchesList = await mRes.json();
+        allMatchesList = await mRes.json();
       } catch (e) {}
     }
 
     function getPlayerPhotoUrl(playerName) {
       if (!playerName || playerName === 'Vacant') return '';
-      const wonMatches = matchesList.filter(m => m.placements[0] && m.placements[0].playerName === playerName);
+      const pool = allMatchesList.length > 0 ? allMatchesList : matchesList;
+      const wonMatches = pool.filter(m => m.placements[0] && m.placements[0].playerName === playerName);
       wonMatches.sort((a, b) => new Date(b.playedAt) - new Date(a.playedAt));
       for (const m of wonMatches) {
         const photo = galleryImages.find(img => img.matchId === m.id && !img.boardPhoto);
         if (photo) return photo.imageUrl;
       }
-      const playedMatches = matchesList.filter(m => m.placements.some(p => p.playerName === playerName));
+      const playedMatches = pool.filter(m => m.placements.some(p => p.playerName === playerName));
       playedMatches.sort((a, b) => new Date(b.playedAt) - new Date(a.playedAt));
       for (const m of playedMatches) {
         const photo = galleryImages.find(img => img.matchId === m.id && !img.boardPhoto);
@@ -524,7 +641,13 @@ async function renderCrownsAndLineage() {
       const crownImg = div === 4 ? '4-player-victor.png' : `${div}-player-victory.png`;
 
       if (crown) {
-        const photoUrl = crown.customPhotoUrl || getPlayerPhotoUrl(crown.currentHolderName);
+        const holderPlayer = playersList.find(
+          p => (crown.currentHolderId && p.id === crown.currentHolderId) ||
+            (crown.currentHolderName && p.name.toLowerCase() === crown.currentHolderName.toLowerCase())
+        );
+        const linkedPlayerPhoto = holderPlayer && holderPlayer.photoUrl ? holderPlayer.photoUrl : '';
+        const divisionCustomPhoto = activeSeason === 'all' && crown.customPhotoUrl ? crown.customPhotoUrl : '';
+        const photoUrl = linkedPlayerPhoto || divisionCustomPhoto || getPlayerPhotoUrl(crown.currentHolderName);
         const photoHtml = photoUrl ? `<div class="crown-photo-container"><img src="${photoUrl}" class="crown-photo" alt="Champion"></div>` : '';
 
         badge.innerHTML = `
@@ -745,8 +868,8 @@ function renderHexBoard(players) {
   }
 
   Promise.all([
-    fetch('/api/stats').then(res => res.json()),
-    fetch('/api/matches').then(res => res.json())
+    fetch(`/api/stats?season=${encodeURIComponent(activeSeason)}`).then(res => res.json()),
+    fetch(`/api/matches?season=${encodeURIComponent(activeSeason)}`).then(res => res.json())
   ])
     .then(([data, matches]) => {
       let stats = data.playerStats || [];
@@ -916,8 +1039,12 @@ async function renderMatchHistory() {
   tbody.innerHTML = `<tr><td colspan="${colCount}">Loading match history...</td></tr>`;
 
   try {
-    const res = await fetch('/api/matches');
-    matchesList = await res.json();
+    const [seasonRes, allRes] = await Promise.all([
+      fetch(`/api/matches?season=${encodeURIComponent(activeSeason)}`),
+      fetch('/api/matches')
+    ]);
+    matchesList = await seasonRes.json();
+    allMatchesList = await allRes.json();
     populateGalleryMatchSelect();
 
     tbody.innerHTML = '';
@@ -1139,8 +1266,9 @@ function populateGalleryMatchSelect() {
   const currentValue = select.value;
   select.innerHTML = '<option value="">-- None (General Photo) --</option>';
 
+  const pool = allMatchesList.length > 0 ? allMatchesList : matchesList;
   // Sort matches chronologically desc
-  const sorted = [...matchesList].sort((a, b) => new Date(b.playedAt) - new Date(a.playedAt));
+  const sorted = [...pool].sort((a, b) => new Date(b.playedAt) - new Date(a.playedAt));
 
   sorted.forEach(m => {
     const dateStr = new Date(m.playedAt).toLocaleDateString('en-US', {
@@ -1391,7 +1519,8 @@ function renderSlider() {
 
     let matchBadgeHtml = '';
     if (img.matchId) {
-      const match = matchesList.find(m => m.id === img.matchId);
+      const pool = allMatchesList.length > 0 ? allMatchesList : matchesList;
+      const match = pool.find(m => m.id === img.matchId);
       if (match) {
         const winner = match.placements.find(p => p.place === 1);
         const winnerName = winner ? winner.playerName : 'Unknown';
@@ -1435,7 +1564,8 @@ function renderSlider() {
 }
 
 function openMatchPhotosModal(matchId) {
-  const match = matchesList.find(m => m.id === matchId);
+  const pool = allMatchesList.length > 0 ? allMatchesList : matchesList;
+  const match = pool.find(m => m.id === matchId);
   if (!match) return;
 
   const modal = document.getElementById('matchPhotosModal');
@@ -1514,7 +1644,8 @@ function uploadBoardPhotoForMatch(matchId) {
       const base64 = await readFileAsBase64(file);
 
       // Get match date for the board photo
-      const match = matchesList.find(m => m.id === matchId);
+      const pool = allMatchesList.length > 0 ? allMatchesList : matchesList;
+      const match = pool.find(m => m.id === matchId);
       const date = match ? match.playedAt.split('T')[0] : new Date().toISOString().split('T')[0];
 
       const payload = {
@@ -1563,7 +1694,8 @@ function uploadPhotoForMatch(matchId) {
   }
 
   // Pre-fill date from match if possible
-  const match = matchesList.find(m => m.id === matchId);
+  const pool = allMatchesList.length > 0 ? allMatchesList : matchesList;
+  const match = pool.find(m => m.id === matchId);
   if (match) {
     const dateInput = document.getElementById('galleryDateInput');
     if (dateInput && match.playedAt) {
@@ -1691,6 +1823,11 @@ function renderAuthBar() {
 
     authWelcome.innerHTML = `Welcome, <strong>${escapeHtml(user.username)}</strong>! (Linked Player: <strong>${escapeHtml(playerName)}</strong>)`;
 
+    const canEditAnyPhoto = !!(user.playerId || user.isAdmin);
+    const photoBtnHtml = canEditAnyPhoto
+      ? '<button class="auth-btn" id="openPlayerPhotoBtn">Player Photo</button>'
+      : '';
+
     authActions.innerHTML = `
       <div class="profile-settings">
         <label for="tilePrefSelect">Hex Skin:</label>
@@ -1703,10 +1840,15 @@ function renderAuthBar() {
           <option value="desert" ${user.tilePreference === 'desert' ? 'selected' : ''}>Desert</option>
         </select>
       </div>
+      ${photoBtnHtml}
       <button class="auth-btn btn-logout" id="logoutBtn">Logout</button>
     `;
 
     document.getElementById('tilePrefSelect').addEventListener('change', handleTilePreferenceChange);
+    const openPhotoBtn = document.getElementById('openPlayerPhotoBtn');
+    if (openPhotoBtn) {
+      openPhotoBtn.addEventListener('click', () => openPlayerPhotoModal(user.playerId || null));
+    }
     document.getElementById('logoutBtn').addEventListener('click', handleLogout);
   } else {
     authWelcome.innerText = 'Welcome! Log in';
@@ -1737,6 +1879,8 @@ function updateMatchFormVisibility() {
   const adminPhotoSection = document.getElementById('adminChampionPhotoSection');
   const editMatchModal = document.getElementById('editMatchModal');
   const deleteMatchModal = document.getElementById('deleteMatchModal');
+  const playerPhotoModal = document.getElementById('playerPhotoModal');
+  const isLoggedIn = !!(currentUser && currentUser.user);
   const isAdmin = isCurrentUserAdmin();
 
   if (matchForm) {
@@ -1753,6 +1897,9 @@ function updateMatchFormVisibility() {
   }
   if (!isAdmin && deleteMatchModal) {
     deleteMatchModal.classList.remove('active');
+  }
+  if (!isLoggedIn && playerPhotoModal) {
+    playerPhotoModal.classList.remove('active');
   }
   if (isAdmin) {
     populateAdminGallerySelect();
@@ -2013,7 +2160,7 @@ async function renderLineage(division) {
   svg.style.display = 'none'; // Hide SVG entirely — we use road PNGs now
 
   try {
-    const res = await fetch(`/api/crowns/timeline/${division}`);
+    const res = await fetch(`/api/crowns/timeline/${division}?season=${encodeURIComponent(activeSeason)}`);
     const data = await res.json();
     const timeline = data.timeline || [];
 
@@ -2868,4 +3015,303 @@ async function handleConfirmDeleteMatch() {
       confirmBtn.textContent = 'Delete Match';
     }
   }
+}
+
+// --- PLAYER PICTURE MODAL (Self for logged-in user, Any player for Admin) ---
+function initPlayerPhotoModal() {
+  const modal = document.getElementById('playerPhotoModal');
+  const closeBtn = document.getElementById('closePlayerPhotoModal');
+  const cancelBtn = document.getElementById('cancelPlayerPhotoBtn');
+  const clearBtn = document.getElementById('clearPlayerPhotoBtn');
+  const adminBtn = document.getElementById('adminManagePlayerPhotosBtn');
+  const targetSelect = document.getElementById('playerPhotoTargetSelect');
+  const fileInput = document.getElementById('playerPhotoFileInput');
+  const fileLabel = document.getElementById('playerPhotoFileNameLabel');
+  const gallerySelect = document.getElementById('playerPhotoGallerySelect');
+  const form = document.getElementById('playerPhotoForm');
+
+  if (!modal || !form) return;
+
+  const closeModal = () => modal.classList.remove('active');
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeModal();
+  });
+
+  if (adminBtn) {
+    adminBtn.addEventListener('click', () => openPlayerPhotoModal());
+  }
+
+  if (targetSelect) {
+    targetSelect.addEventListener('change', () => {
+      if (fileInput) fileInput.value = '';
+      if (fileLabel) fileLabel.textContent = 'No file chosen';
+      syncPlayerPhotoSelectionFromPlayer(targetSelect.value);
+    });
+  }
+
+  if (fileInput) {
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files[0];
+      if (fileLabel) fileLabel.textContent = file ? file.name : 'No file chosen';
+      if (file) {
+        if (gallerySelect) gallerySelect.value = '';
+        try {
+          const previewData = await readFileAsBase64(file);
+          updatePlayerPhotoPreviewUi(previewData);
+        } catch (err) {
+          updatePlayerPhotoPreviewUi('');
+        }
+      }
+    });
+  }
+
+  if (gallerySelect) {
+    gallerySelect.addEventListener('change', () => {
+      if (gallerySelect.value) {
+        if (fileInput) fileInput.value = '';
+        if (fileLabel) fileLabel.textContent = 'No file chosen';
+        updatePlayerPhotoPreviewUi(gallerySelect.value);
+      } else {
+        const pid = getActivePlayerPhotoTargetId();
+        syncPlayerPhotoSelectionFromPlayer(pid);
+      }
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', handleClearPlayerPhoto);
+  }
+
+  form.addEventListener('submit', handlePlayerPhotoSubmit);
+}
+
+function getActivePlayerPhotoTargetId() {
+  if (!currentUser || !currentUser.user) return null;
+  if (currentUser.user.isAdmin) {
+    const select = document.getElementById('playerPhotoTargetSelect');
+    return select ? select.value : null;
+  }
+  return currentUser.user.playerId || null;
+}
+
+function updatePlayerPhotoPreviewUi(url) {
+  const imgEl = document.getElementById('playerPhotoPreviewImg');
+  const emptyEl = document.getElementById('playerPhotoEmptyMsg');
+  if (!imgEl || !emptyEl) return;
+
+  if (url) {
+    imgEl.src = url;
+    imgEl.style.display = 'block';
+    emptyEl.style.display = 'none';
+  } else {
+    imgEl.src = '';
+    imgEl.style.display = 'none';
+    emptyEl.style.display = 'block';
+  }
+}
+
+function syncPlayerPhotoSelectionFromPlayer(playerId) {
+  const gallerySelect = document.getElementById('playerPhotoGallerySelect');
+  const player = playersList.find(p => p.id === playerId);
+  const photoUrl = player && player.photoUrl ? player.photoUrl : '';
+
+  if (gallerySelect) {
+    const hasOpt = Array.from(gallerySelect.options).some(o => o.value === photoUrl);
+    gallerySelect.value = hasOpt ? photoUrl : '';
+  }
+  updatePlayerPhotoPreviewUi(photoUrl);
+}
+
+async function openPlayerPhotoModal(preferredPlayerId = null) {
+  if (!currentUser || !currentUser.user) return;
+  const user = currentUser.user;
+  const isAdmin = !!user.isAdmin;
+
+  if (!isAdmin && !user.playerId) return;
+
+  const modal = document.getElementById('playerPhotoModal');
+  const errorDiv = document.getElementById('playerPhotoError');
+  const successDiv = document.getElementById('playerPhotoSuccess');
+  const selectGroup = document.getElementById('playerPhotoSelectGroup');
+  const staticGroup = document.getElementById('playerPhotoStaticGroup');
+  const targetSelect = document.getElementById('playerPhotoTargetSelect');
+  const staticNameEl = document.getElementById('playerPhotoStaticName');
+  const fileInput = document.getElementById('playerPhotoFileInput');
+  const fileLabel = document.getElementById('playerPhotoFileNameLabel');
+  const gallerySelect = document.getElementById('playerPhotoGallerySelect');
+
+  if (!modal) return;
+
+  if (errorDiv) {
+    errorDiv.style.display = 'none';
+    errorDiv.textContent = '';
+  }
+  if (successDiv) {
+    successDiv.style.display = 'none';
+    successDiv.textContent = '';
+  }
+  if (fileInput) fileInput.value = '';
+  if (fileLabel) fileLabel.textContent = 'No file chosen';
+
+  if (galleryImages.length === 0) {
+    try {
+      const gRes = await fetch('/api/gallery');
+      galleryImages = await gRes.json();
+    } catch (e) {}
+  }
+
+  if (gallerySelect) {
+    gallerySelect.innerHTML = '<option value="">-- Select from Gallery --</option>';
+    galleryImages.forEach(img => {
+      const opt = document.createElement('option');
+      opt.value = img.imageUrl;
+      const descStr = img.description ? ` (${img.description})` : '';
+      opt.textContent = `${img.date}${descStr}`;
+      gallerySelect.appendChild(opt);
+    });
+  }
+
+  let initialPlayerId = preferredPlayerId || user.playerId || (playersList[0] ? playersList[0].id : '');
+
+  if (isAdmin) {
+    if (selectGroup) selectGroup.style.display = 'flex';
+    if (staticGroup) staticGroup.style.display = 'none';
+    if (targetSelect) {
+      const sortedPlayers = [...playersList].sort((a, b) => a.name.localeCompare(b.name));
+      targetSelect.innerHTML = sortedPlayers
+        .map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
+        .join('');
+      if (initialPlayerId && sortedPlayers.some(p => p.id === initialPlayerId)) {
+        targetSelect.value = initialPlayerId;
+      } else if (sortedPlayers[0]) {
+        initialPlayerId = sortedPlayers[0].id;
+        targetSelect.value = initialPlayerId;
+      }
+    }
+  } else {
+    if (selectGroup) selectGroup.style.display = 'none';
+    if (staticGroup) staticGroup.style.display = 'flex';
+    const linked = playersList.find(p => p.id === user.playerId) || currentUser.player;
+    if (staticNameEl) {
+      staticNameEl.textContent = linked ? linked.name : 'Unknown Player';
+    }
+  }
+
+  syncPlayerPhotoSelectionFromPlayer(initialPlayerId);
+  modal.classList.add('active');
+}
+
+async function savePlayerPhotoValue(playerId, payload) {
+  const errorDiv = document.getElementById('playerPhotoError');
+  const successDiv = document.getElementById('playerPhotoSuccess');
+  const saveBtn = document.getElementById('savePlayerPhotoBtn');
+  const clearBtn = document.getElementById('clearPlayerPhotoBtn');
+
+  if (errorDiv) {
+    errorDiv.style.display = 'none';
+    errorDiv.textContent = '';
+  }
+  if (successDiv) {
+    successDiv.style.display = 'none';
+    successDiv.textContent = '';
+  }
+
+  const token = localStorage.getItem('catan_token');
+  if (!token) {
+    if (errorDiv) {
+      errorDiv.textContent = 'Please log in to update player pictures.';
+      errorDiv.style.display = 'block';
+    }
+    return;
+  }
+
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+  }
+  if (clearBtn) clearBtn.disabled = true;
+
+  try {
+    const res = await fetch(`/api/players/${encodeURIComponent(playerId)}/photo`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      const errData = await res.json();
+      if (errorDiv) {
+        errorDiv.textContent = errData.error || 'Failed to update player picture.';
+        errorDiv.style.display = 'block';
+      }
+      return;
+    }
+
+    const data = await res.json();
+    await fetchCurrentUser();
+    await updateDashboard();
+    syncPlayerPhotoSelectionFromPlayer(data.player ? data.player.id : playerId);
+
+    if (successDiv) {
+      successDiv.textContent = 'Player picture updated!';
+      successDiv.style.display = 'block';
+    }
+  } catch (err) {
+    if (errorDiv) {
+      errorDiv.textContent = 'Network error updating player picture.';
+      errorDiv.style.display = 'block';
+    }
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Picture';
+    }
+    if (clearBtn) clearBtn.disabled = false;
+  }
+}
+
+async function handlePlayerPhotoSubmit(e) {
+  e.preventDefault();
+  const playerId = getActivePlayerPhotoTargetId();
+  if (!playerId) return;
+
+  const fileInput = document.getElementById('playerPhotoFileInput');
+  const gallerySelect = document.getElementById('playerPhotoGallerySelect');
+  const errorDiv = document.getElementById('playerPhotoError');
+
+  const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+  if (file) {
+    const base64 = await readFileAsBase64(file);
+    await savePlayerPhotoValue(playerId, { image: base64 });
+    if (fileInput) fileInput.value = '';
+    const fileLabel = document.getElementById('playerPhotoFileNameLabel');
+    if (fileLabel) fileLabel.textContent = 'No file chosen';
+    return;
+  }
+
+  const galleryUrl = gallerySelect ? gallerySelect.value : '';
+  if (galleryUrl) {
+    await savePlayerPhotoValue(playerId, { photoUrl: galleryUrl });
+    return;
+  }
+
+  if (errorDiv) {
+    errorDiv.textContent = 'Please upload an image or pick one from the Gallery.';
+    errorDiv.style.display = 'block';
+  }
+}
+
+async function handleClearPlayerPhoto() {
+  const playerId = getActivePlayerPhotoTargetId();
+  if (!playerId) return;
+  const fileInput = document.getElementById('playerPhotoFileInput');
+  const fileLabel = document.getElementById('playerPhotoFileNameLabel');
+  if (fileInput) fileInput.value = '';
+  if (fileLabel) fileLabel.textContent = 'No file chosen';
+  await savePlayerPhotoValue(playerId, { photoUrl: '' });
 }

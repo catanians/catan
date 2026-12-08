@@ -104,6 +104,88 @@ const statsEngine = {
       
       return pStats;
     });
+  },
+
+  calculateSeasonSummary(matches, players) {
+    const safeMatches = Array.isArray(matches) ? matches : [];
+    const safePlayers = Array.isArray(players) ? players : [];
+    const playerStats = this.calculateStats(safeMatches, safePlayers, null);
+
+    const divisionCounts = { 4: 0, 5: 0, 6: 0 };
+    for (const m of safeMatches) {
+      if (divisionCounts[m.division] !== undefined) {
+        divisionCounts[m.division] += 1;
+      }
+    }
+
+    const pickTop = (candidates, getValue) => {
+      if (candidates.length === 0) return null;
+      let maxVal = -Infinity;
+      let winners = [];
+      for (const item of candidates) {
+        const val = getValue(item);
+        if (val > maxVal) {
+          maxVal = val;
+          winners = [item];
+        } else if (val === maxVal) {
+          winners.push(item);
+        }
+      }
+      return { maxVal, winners };
+    };
+
+    const withGames = playerStats.filter(p => (p.totalWins + p.totalLosses) > 0);
+    const withWins = withGames.filter(p => p.totalWins > 0);
+    const topWins = pickTop(withWins, p => p.totalWins);
+
+    // Highest win rate strictly over 3 games played (4+ games)
+    const qualifiedWinRate = withGames.filter(p => (p.totalWins + p.totalLosses) > 3);
+    const topWinRate = pickTop(qualifiedWinRate, p => p.winRate);
+
+    const withStreaks = withGames.filter(p => p.maxStreak > 0);
+    const topStreak = pickTop(withStreaks, p => p.maxStreak);
+
+    const withAvgVps = withGames.filter(p => p.gamesWithStatsCount > 0 && p.avgVps !== '-');
+    const topAvgVps = pickTop(withAvgVps, p => parseFloat(p.avgVps));
+
+    const topGames = pickTop(withGames, p => p.totalWins + p.totalLosses);
+
+    return {
+      gamesPlayed: safeMatches.length,
+      divisionCounts,
+      mostWinningPlayer: topWins
+        ? {
+            names: topWins.winners.map(w => w.name),
+            wins: topWins.maxVal
+          }
+        : null,
+      highestWinRate: topWinRate
+        ? {
+            names: topWinRate.winners.map(w => w.name),
+            winRate: topWinRate.maxVal,
+            wins: topWinRate.winners[0].totalWins,
+            games: topWinRate.winners[0].totalWins + topWinRate.winners[0].totalLosses
+          }
+        : null,
+      longestWinStreak: topStreak
+        ? {
+            names: topStreak.winners.map(w => w.name),
+            maxStreak: topStreak.maxVal
+          }
+        : null,
+      highestAvgVps: topAvgVps
+        ? {
+            names: topAvgVps.winners.map(w => w.name),
+            avgVps: topAvgVps.maxVal.toFixed(1)
+          }
+        : null,
+      mostActivePlayer: topGames
+        ? {
+            names: topGames.winners.map(w => w.name),
+            games: topGames.maxVal
+          }
+        : null
+    };
   }
 };
 

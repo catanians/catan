@@ -1,14 +1,17 @@
 const express = require('express');
 const router = express.Router();
 const matchService = require('../services/matchService');
+const seasonService = require('../services/seasonService');
 const { requireAdmin } = require('../middleware/auth');
 
 router.get('/', async (req, res) => {
   try {
+    const season = seasonService.normalizeSeasonParam(req.query.season);
     const matches = await matchService.getMatches();
-    res.json(matches);
+    res.json(seasonService.filterMatchesBySeason(matches, season));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const status = err.message.startsWith('Invalid season') ? 400 : 500;
+    res.status(status).json({ error: err.message });
   }
 });
 
