@@ -2068,3 +2068,136 @@ input[type="datetime-local"]:focus {
     padding: 2px 6px;
   }
 }
+
+/* ==========================================
+   LEADERBOARD PLAYER OPPONENTS TOOLTIP
+   ========================================== */
+.player-hover-target {
+  border-bottom: 1px dashed var(--color-wood);
+  cursor: help;
+}
+
+.player-opp-tooltip {
+  position: fixed;
+  z-index: 1200;
+  pointer-events: none;
+  background-color: #FDF6E3;
+  border: 3px solid #A81B1B;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  padding: 10px 12px;
+  width: 330px;
+  max-width: calc(100vw - 24px);
+  font-family: var(--font-data);
+  font-size: 0.84rem;
+  color: var(--color-ink);
+}
+
+.opp-tooltip-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 2px solid #A81B1B;
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+  color: #A81B1B;
+  font-family: var(--font-header);
+  font-size: 0.96rem;
+}
+
+.opp-tooltip-sub {
+  font-size: 0.8rem;
+  color: var(--color-wood);
+  margin-bottom: 6px;
+}
+
+.opp-tooltip-list-title {
+  font-weight: bold;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  color: #233C8A;
+  margin-bottom: 4px;
+}
+
+.opp-tooltip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.opp-tooltip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.opp-name {
+  font-weight: bold;
+}
+
+.opp-meta {
+  color: #555;
+  white-space: nowrap;
+}
+
+.opp-tooltip-more,
+.opp-tooltip-empty {
+  font-style: italic;
+  font-size: 0.78rem;
+  color: #666;
+  margin-top: 2px;
+}
+
+.opp-tooltip-total {
+  border-top: 1px solid var(--color-border);
+  padding-top: 4px;
+  margin-top: 2px;
+  color: #A81B1B;
+}
+
+.opp-tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: bold;
+  padding: 1px 5px;
+  border-radius: 3px;
+  text-transform: uppercase;
+  margin-left: 3px;
+  vertical-align: middle;
+}
+
+.opp-tag-tough,
+.opp-tag-harder {
+  background-color: #A81B1B;
+  color: #f7c543;
+}
+
+.opp-tag-avg,
+.opp-tag-same {
+  background-color: #233C8A;
+  color: #fff;
+}
+
+.opp-tag-easy,
+.opp-tag-easier {
+  background-color: #e6dcc6;
+  color: #5a4632;
+}
+
+.point-diff-value {
+  font-weight: bold;
+  color: var(--color-wood);
+}
+
+.point-diff-max-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: bold;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background-color: var(--color-gold);
+  color: var(--color-wood);
+  text-transform: uppercase;
+  margin-left: 4px;
+  vertical-align: middle;
+}

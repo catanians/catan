@@ -409,6 +409,15 @@ function sortLeaderboardData(stats, col, dir) {
       case 'winRate':
         result = compareStatValues(a.winRate, b.winRate, dir);
         break;
+      case 'powerScore':
+        result = compareStatValues(a.powerScore, b.powerScore, dir);
+        break;
+      case 'avgOpponentStrength':
+        result = compareStatValues(a.avgOpponentStrength, b.avgOpponentStrength, dir);
+        break;
+      case 'avgWinOpponentStrength':
+        result = compareStatValues(a.avgWinOpponentStrength, b.avgWinOpponentStrength, dir);
+        break;
       case 'streak': {
         const curA = a.currentStreak || 0;
         const curB = b.currentStreak || 0;
@@ -421,6 +430,9 @@ function sortLeaderboardData(stats, col, dir) {
       }
       case 'avgVps':
         result = compareStatValues(a.avgVps, b.avgVps, dir);
+        break;
+      case 'avgWinPointDiff':
+        result = compareStatValues(a.avgWinPointDiff, b.avgWinPointDiff, dir);
         break;
       case 'avgMiscPoints':
         result = compareStatValues(a.avgMiscPoints, b.avgMiscPoints, dir);
@@ -456,11 +468,13 @@ function sortLeaderboardData(stats, col, dir) {
 }
 
 function handleSortClick(colKey) {
+  const isAscFirst = colKey === 'name';
+
   if (sortState.column !== colKey) {
     sortState.column = colKey;
-    sortState.direction = colKey === 'name' ? 'asc' : 'desc';
+    sortState.direction = isAscFirst ? 'asc' : 'desc';
   } else {
-    if (colKey === 'name') {
+    if (isAscFirst) {
       if (sortState.direction === 'asc') {
         sortState.direction = 'desc';
       } else if (sortState.direction === 'desc') {
@@ -515,28 +529,68 @@ function displayLeaderboardRows() {
   if (!tbody) return;
 
   if (!currentLeaderboardStats || currentLeaderboardStats.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="12">No matches recorded yet.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="16">No matches recorded yet.</td></tr>';
     return;
   }
 
   const sortedData = sortLeaderboardData(currentLeaderboardStats, sortState.column, sortState.direction);
+  const oppScores = currentLeaderboardStats
+    .map(p => (p.avgOpponentStrength && p.avgOpponentStrength !== '-' ? parseFloat(p.avgOpponentStrength) : null))
+    .filter(v => v !== null && !isNaN(v));
+  const leagueAvgOppScore = oppScores.length > 0
+    ? oppScores.reduce((sum, v) => sum + v, 0) / oppScores.length
+    : null;
+  const oppSpread = 2.5;
 
   tbody.innerHTML = '';
   sortedData.forEach(player => {
     const tr = document.createElement('tr');
     const winRatePct = (player.winRate * 100).toFixed(1) + '%';
+    const powerDisplay = (player.powerRank && player.powerScore && player.powerScore !== '-')
+      ? `#${player.powerRank} (${player.powerScore})`
+      : '-';
+
+    let scheduleLabel = '';
+    if (player.avgOpponentStrength && player.avgOpponentStrength !== '-' && leagueAvgOppScore !== null) {
+      const s = parseFloat(player.avgOpponentStrength);
+      if (s >= leagueAvgOppScore + oppSpread) scheduleLabel = 'Tough';
+      else if (s <= leagueAvgOppScore - oppSpread) scheduleLabel = 'Easy';
+      else scheduleLabel = 'Avg';
+    }
+
+    let winScheduleLabel = '';
+    if (player.avgWinOpponentStrength && player.avgWinOpponentStrength !== '-' && player.avgOpponentStrength && player.avgOpponentStrength !== '-') {
+      const diff = parseFloat(player.avgWinOpponentStrength) - parseFloat(player.avgOpponentStrength);
+      if (diff >= 1.5) winScheduleLabel = 'Harder';
+      else if (diff <= -1.5) winScheduleLabel = 'Easier';
+      else winScheduleLabel = 'Same';
+    }
+
+    const avgOppDisplay = (player.avgOpponentStrength && player.avgOpponentStrength !== '-')
+      ? `${player.avgOpponentStrength}${scheduleLabel ? ` <span class="opp-tag opp-tag-${scheduleLabel.toLowerCase()}">${scheduleLabel}</span>` : ''}`
+      : '-';
+    const winOppDisplay = (player.avgWinOpponentStrength && player.avgWinOpponentStrength !== '-')
+      ? `${player.avgWinOpponentStrength}${winScheduleLabel ? ` <span class="opp-tag opp-tag-${winScheduleLabel.toLowerCase()}">${winScheduleLabel}</span>` : ''}`
+      : '-';
     const placementStr = Object.entries(player.placements || {})
       .filter(([place, count]) => count > 0)
       .map(([place, count]) => `${place}${getOrdinal(parseInt(place))}: ${count}`)
       .join(', ');
+    const avgWinPointDiffDisplay = (player.avgWinPointDiff && player.avgWinPointDiff !== '-')
+      ? `<span class="player-hover-target point-diff-value">${player.avgWinPointDiff}</span>`
+      : '-';
 
     tr.innerHTML = `
-        <td><strong>${escapeHtml(player.name)}</strong></td>
+        <td class="leaderboard-player-cell"><strong class="player-hover-target">${escapeHtml(player.name)}</strong></td>
         <td>${player.totalWins}</td>
         <td>${player.totalLosses}</td>
         <td>${winRatePct}</td>
+        <td class="leaderboard-power-cell"><strong class="player-hover-target">${powerDisplay}</strong></td>
+        <td class="leaderboard-opp-cell"><span class="player-hover-target">${avgOppDisplay}</span></td>
+        <td class="leaderboard-win-opp-cell"><span class="player-hover-target">${winOppDisplay}</span></td>
         <td>${player.currentStreak} (${player.maxStreak})</td>
         <td>${player.avgVps}</td>
+        <td class="leaderboard-win-diff-cell">${avgWinPointDiffDisplay}</td>
         <td>${player.avgMiscPoints}</td>
         <td>${player.avgSettlements}</td>
         <td>${player.avgCities}</td>
@@ -544,8 +598,278 @@ function displayLeaderboardRows() {
         <td>${player.longestRoadRate}</td>
         <td><small>${placementStr || 'None'}</small></td>
       `;
+
+    const nameCell = tr.querySelector('.leaderboard-player-cell');
+    if (nameCell) {
+      nameCell.addEventListener('mouseenter', (e) => showPlayerOppTooltip(player, e));
+      nameCell.addEventListener('mousemove', (e) => positionPlayerOppTooltip(e));
+      nameCell.addEventListener('mouseleave', hidePlayerOppTooltip);
+    }
+
+    const powerCell = tr.querySelector('.leaderboard-power-cell');
+    if (powerCell) {
+      powerCell.addEventListener('mouseenter', (e) => showPowerScoreTooltip(player, e));
+      powerCell.addEventListener('mousemove', (e) => positionPlayerOppTooltip(e));
+      powerCell.addEventListener('mouseleave', hidePlayerOppTooltip);
+    }
+
+    const oppCell = tr.querySelector('.leaderboard-opp-cell');
+    if (oppCell) {
+      oppCell.addEventListener('mouseenter', (e) => showOppScoreTooltip(player, scheduleLabel, leagueAvgOppScore, false, e));
+      oppCell.addEventListener('mousemove', (e) => positionPlayerOppTooltip(e));
+      oppCell.addEventListener('mouseleave', hidePlayerOppTooltip);
+    }
+
+    const winOppCell = tr.querySelector('.leaderboard-win-opp-cell');
+    if (winOppCell) {
+      winOppCell.addEventListener('mouseenter', (e) => showOppScoreTooltip(player, winScheduleLabel, leagueAvgOppScore, true, e));
+      winOppCell.addEventListener('mousemove', (e) => positionPlayerOppTooltip(e));
+      winOppCell.addEventListener('mouseleave', hidePlayerOppTooltip);
+    }
+
+    const winDiffCell = tr.querySelector('.leaderboard-win-diff-cell');
+    if (winDiffCell) {
+      winDiffCell.addEventListener('mouseenter', (e) => showWinPointDiffTooltip(player, e));
+      winDiffCell.addEventListener('mousemove', (e) => positionPlayerOppTooltip(e));
+      winDiffCell.addEventListener('mouseleave', hidePlayerOppTooltip);
+    }
+
     tbody.appendChild(tr);
   });
+}
+
+function positionPlayerOppTooltip(e) {
+  const tooltip = document.getElementById('playerOppTooltip');
+  if (!tooltip || tooltip.style.display === 'none') return;
+
+  const offset = 14;
+  const rect = tooltip.getBoundingClientRect();
+  let left = e.clientX + offset;
+  let top = e.clientY + offset;
+
+  if (left + rect.width > window.innerWidth - 12) {
+    left = Math.max(12, e.clientX - rect.width - offset);
+  }
+  if (top + rect.height > window.innerHeight - 12) {
+    top = Math.max(12, e.clientY - rect.height - offset);
+  }
+
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${top}px`;
+}
+
+function showPlayerOppTooltip(player, e) {
+  const tooltip = document.getElementById('playerOppTooltip');
+  if (!tooltip) return;
+
+  const powerText = (player.powerRank && player.powerScore !== '-')
+    ? `#${player.powerRank} (${player.powerScore})`
+    : 'Unranked (<4 games)';
+  const avgOppText = (player.avgOpponentStrength && player.avgOpponentStrength !== '-')
+    ? `${player.avgOpponentStrength}`
+    : '-';
+  const winOppText = (player.avgWinOpponentStrength && player.avgWinOpponentStrength !== '-')
+    ? `${player.avgWinOpponentStrength}`
+    : '-';
+
+  const opps = Array.isArray(player.opponentBreakdown) ? player.opponentBreakdown : [];
+  const maxShown = 10;
+  const shown = opps.slice(0, maxShown);
+  const extraCount = opps.length - shown.length;
+
+  const oppRowsHtml = shown.length > 0
+    ? shown.map(o => {
+      const oppRankStr = o.powerRank ? `#${o.powerRank} (${o.powerScore})` : `Unranked (#${o.globalRank})`;
+      const oppWins = o.opponentWinsAgainst || 0;
+      return `<div class="opp-tooltip-row">
+          <span class="opp-name">${escapeHtml(o.name)}</span>
+          <span class="opp-meta">${oppRankStr} &bull; ${o.winsAgainst}-${oppWins} (${o.gamesFaced}g)</span>
+        </div>`;
+    }).join('') + (extraCount > 0 ? `<div class="opp-tooltip-more">+${extraCount} more opponent${extraCount === 1 ? '' : 's'}</div>` : '')
+    : '<div class="opp-tooltip-empty">No opponents faced in this view.</div>';
+
+  tooltip.innerHTML = `
+    <div class="opp-tooltip-header">
+      <strong>${escapeHtml(player.name)}</strong>
+      <span>${powerText}</span>
+    </div>
+    <div class="opp-tooltip-sub">
+      Avg Opp Score: <strong>${avgOppText}</strong> &nbsp;|&nbsp; Win Opp Score: <strong>${winOppText}</strong>
+    </div>
+    <div class="opp-tooltip-list-title">Head-to-Head vs Opponents (You-Opp):</div>
+    <div class="opp-tooltip-list">${oppRowsHtml}</div>
+  `;
+
+  tooltip.style.display = 'block';
+  positionPlayerOppTooltip(e);
+}
+
+function showOppScoreTooltip(player, label, leagueAvgOppScore, isWinOnly, e) {
+  const tooltip = document.getElementById('playerOppTooltip');
+  if (!tooltip) return;
+
+  const scoreVal = isWinOnly ? player.avgWinOpponentStrength : player.avgOpponentStrength;
+
+  if (!scoreVal || scoreVal === '-') {
+    tooltip.innerHTML = `
+      <div class="opp-tooltip-header">
+        <strong>${escapeHtml(player.name)}</strong>
+        <span>${isWinOnly ? 'Win Opp Score' : 'Avg Opp Score'}</span>
+      </div>
+      <div class="opp-tooltip-empty">${isWinOnly ? 'No wins recorded in this view.' : 'No games recorded in this view.'}</div>
+    `;
+    tooltip.style.display = 'block';
+    positionPlayerOppTooltip(e);
+    return;
+  }
+
+  let contextLine = '';
+  if (isWinOnly) {
+    const overall = parseFloat(player.avgOpponentStrength);
+    const winScore = parseFloat(scoreVal);
+    const delta = winScore - overall;
+    if (Math.abs(delta) < 0.2) {
+      contextLine = `Same difficulty as your overall schedule (${player.avgOpponentStrength}).`;
+    } else if (delta > 0) {
+      contextLine = `<strong>+${delta.toFixed(1)} pts harder</strong> than your overall schedule (${player.avgOpponentStrength}).`;
+    } else {
+      contextLine = `<strong>${Math.abs(delta).toFixed(1)} pts easier</strong> than your overall schedule (${player.avgOpponentStrength}).`;
+    }
+  } else {
+    const leagueAvgStr = leagueAvgOppScore !== null ? leagueAvgOppScore.toFixed(1) : '-';
+    contextLine = `League average opponent score: <strong>${leagueAvgStr}</strong>.`;
+  }
+
+  tooltip.innerHTML = `
+    <div class="opp-tooltip-header">
+      <strong>${escapeHtml(player.name)} — ${isWinOnly ? 'Win Opp Score' : 'Avg Opp Score'}</strong>
+      <span>${scoreVal}${label ? ` (${label})` : ''}</span>
+    </div>
+    <div class="opp-tooltip-list">
+      <div class="opp-tooltip-row">
+        <span class="opp-name">${isWinOnly ? 'Avg Opponent Score in Wins' : 'Avg Opponent Power Score'}</span>
+        <span class="opp-meta"><strong>${scoreVal} / 100</strong></span>
+      </div>
+    </div>
+    <div class="opp-tooltip-more" style="margin-top: 6px; font-style: normal; color: #2B2620;">${contextLine}</div>
+    <div class="opp-tooltip-more">Higher score = stronger opponents at your table.</div>
+  `;
+
+  tooltip.style.display = 'block';
+  positionPlayerOppTooltip(e);
+}
+
+function hidePlayerOppTooltip() {
+  const tooltip = document.getElementById('playerOppTooltip');
+  if (tooltip) tooltip.style.display = 'none';
+}
+
+function showPowerScoreTooltip(player, e) {
+  const tooltip = document.getElementById('playerOppTooltip');
+  if (!tooltip) return;
+
+  const pb = player.powerBreakdown;
+  if (!pb) {
+    tooltip.innerHTML = `
+      <div class="opp-tooltip-header">
+        <strong>${escapeHtml(player.name)}</strong>
+        <span>No Games</span>
+      </div>
+      <div class="opp-tooltip-empty">Play at least 4 games to qualify for a Power Score.</div>
+    `;
+    tooltip.style.display = 'block';
+    positionPlayerOppTooltip(e);
+    return;
+  }
+
+  const smoothedPct = (pb.smoothedWinRate * 100).toFixed(1);
+  const topSmoothedPct = (pb.topSmoothedWinRate * 100).toFixed(1);
+  const avgVpSub = (pb.avgVps !== null && pb.avgVps !== undefined && pb.topAvgVps > 0)
+    ? `${pb.avgVps.toFixed(1)} avg vs ${pb.topAvgVps.toFixed(1)}`
+    : 'No detailed VP games';
+  const headerRight = pb.qualified && player.powerRank
+    ? `#${player.powerRank} (${player.powerScore})`
+    : `Unranked (${pb.totalScore.toFixed(1)})`;
+
+  tooltip.innerHTML = `
+    <div class="opp-tooltip-header">
+      <strong>${escapeHtml(player.name)} Power Score</strong>
+      <span>${headerRight}</span>
+    </div>
+    <div class="opp-tooltip-list">
+      <div class="opp-tooltip-row">
+        <span class="opp-name">Win Rate (${smoothedPct}% vs ${topSmoothedPct}%)</span>
+        <span class="opp-meta"><strong>${pb.winRatePts.toFixed(1)} / 60 pts</strong></span>
+      </div>
+      <div class="opp-tooltip-row">
+        <span class="opp-name">Avg VPs (${avgVpSub})</span>
+        <span class="opp-meta"><strong>${pb.avgVpsPts.toFixed(1)} / 40 pts</strong></span>
+      </div>
+      <div class="opp-tooltip-row opp-tooltip-total">
+        <span class="opp-name">Total Power Score</span>
+        <span class="opp-meta"><strong>${pb.totalScore.toFixed(1)} / 100</strong></span>
+      </div>
+    </div>
+    ${pb.qualified ? '' : '<div class="opp-tooltip-more">Requires 4+ games to appear on the Power Ranking.</div>'}
+  `;
+
+  tooltip.style.display = 'block';
+  positionPlayerOppTooltip(e);
+}
+
+function showOppScoreTooltip(player, label, leagueAvgOppScore, isWinOnly, e) {
+  const tooltip = document.getElementById('playerOppTooltip');
+  if (!tooltip) return;
+
+  const scoreVal = isWinOnly ? player.avgWinOpponentStrength : player.avgOpponentStrength;
+
+  if (!scoreVal || scoreVal === '-') {
+    tooltip.innerHTML = `
+      <div class="opp-tooltip-header">
+        <strong>${escapeHtml(player.name)}</strong>
+        <span>${isWinOnly ? 'Win Opp Score' : 'Avg Opp Score'}</span>
+      </div>
+      <div class="opp-tooltip-empty">${isWinOnly ? 'No wins recorded in this view.' : 'No games recorded in this view.'}</div>
+    `;
+    tooltip.style.display = 'block';
+    positionPlayerOppTooltip(e);
+    return;
+  }
+
+  let contextLine = '';
+  if (isWinOnly) {
+    const overall = parseFloat(player.avgOpponentStrength);
+    const winScore = parseFloat(scoreVal);
+    const delta = winScore - overall;
+    if (Math.abs(delta) < 0.2) {
+      contextLine = `Same difficulty as your overall schedule (${player.avgOpponentStrength}).`;
+    } else if (delta > 0) {
+      contextLine = `<strong>+${delta.toFixed(1)} pts harder</strong> than your overall schedule (${player.avgOpponentStrength}).`;
+    } else {
+      contextLine = `<strong>${Math.abs(delta).toFixed(1)} pts easier</strong> than your overall schedule (${player.avgOpponentStrength}).`;
+    }
+  } else {
+    const leagueAvgStr = leagueAvgOppScore !== null ? leagueAvgOppScore.toFixed(1) : '-';
+    contextLine = `League average opponent score: <strong>${leagueAvgStr}</strong>.`;
+  }
+
+  tooltip.innerHTML = `
+    <div class="opp-tooltip-header">
+      <strong>${escapeHtml(player.name)} — ${isWinOnly ? 'Win Opp Score' : 'Avg Opp Score'}</strong>
+      <span>${scoreVal}${label ? ` (${label})` : ''}</span>
+    </div>
+    <div class="opp-tooltip-list">
+      <div class="opp-tooltip-row">
+        <span class="opp-name">${isWinOnly ? 'Avg Opponent Score in Wins' : 'Avg Opponent Power Score'}</span>
+        <span class="opp-meta"><strong>${scoreVal} / 100</strong></span>
+      </div>
+    </div>
+    <div class="opp-tooltip-more" style="margin-top: 6px; font-style: normal; color: #2B2620;">${contextLine}</div>
+    <div class="opp-tooltip-more">Higher score = stronger opponents at your table.</div>
+  `;
+
+  tooltip.style.display = 'block';
+  positionPlayerOppTooltip(e);
 }
 
 function setupLeaderboardSortListeners() {
@@ -562,16 +886,162 @@ function setupLeaderboardSortListeners() {
   });
 }
 
+function formatSignedPointDiff(val) {
+  const num = Number(val);
+  if (isNaN(num)) return '-';
+  return num >= 0 ? `+${num.toFixed(1)}` : num.toFixed(1);
+}
+
+function computePlayerWinPointDiffStats(matches, divisionTab) {
+  const targetDiv = divisionTab === 'global' ? null : parseInt(divisionTab, 10);
+  const scopedMatches = Array.isArray(matches)
+    ? (targetDiv ? matches.filter(m => m.division === targetDiv) : matches)
+    : [];
+
+  const winsByPlayer = {};
+  scopedMatches.forEach(match => {
+    if (!match || match.isSimpleMatch) return;
+    const placements = Array.isArray(match.placements) ? match.placements : [];
+    const winner = placements.find(p => p.place === 1);
+    if (!winner || !winner.playerId) return;
+
+    const rawWinnerVp = winner.victoryPoints;
+    if (rawWinnerVp === null || rawWinnerVp === undefined || rawWinnerVp === '') return;
+    const winnerVp = Number(rawWinnerVp);
+    if (isNaN(winnerVp)) return;
+
+    const others = placements.filter(p => p.playerId !== winner.playerId);
+    if (others.length === 0) return;
+
+    const allOthersValid = others.every(p =>
+      p.victoryPoints !== null && p.victoryPoints !== undefined && p.victoryPoints !== '' && !isNaN(Number(p.victoryPoints))
+    );
+    if (!allOthersValid) return;
+
+    const otherAvgVp = others.reduce((sum, p) => sum + Number(p.victoryPoints), 0) / others.length;
+    const margin = winnerVp - otherAvgVp;
+
+    if (!winsByPlayer[winner.playerId]) {
+      winsByPlayer[winner.playerId] = [];
+    }
+    winsByPlayer[winner.playerId].push({
+      matchId: match.id,
+      playedAt: match.playedAt,
+      division: match.division,
+      winnerVp,
+      otherAvgVp,
+      margin
+    });
+  });
+
+  return winsByPlayer;
+}
+
+function attachWinPointDiffStatsToLeaderboard(playerStats, matches, divisionTab) {
+  const winsByPlayer = computePlayerWinPointDiffStats(matches, divisionTab);
+  return (playerStats || []).map(player => {
+    const winGames = winsByPlayer[player.id] || [];
+    if (winGames.length === 0) {
+      return {
+        ...player,
+        avgWinPointDiff: '-',
+        maxWinPointDiff: '-',
+        winPointDiffDetails: null
+      };
+    }
+
+    const avgMargin = winGames.reduce((sum, g) => sum + g.margin, 0) / winGames.length;
+    const maxGame = winGames.reduce((best, g) => (g.margin > best.margin ? g : best), winGames[0]);
+
+    return {
+      ...player,
+      avgWinPointDiff: formatSignedPointDiff(avgMargin),
+      maxWinPointDiff: formatSignedPointDiff(maxGame.margin),
+      winPointDiffDetails: {
+        count: winGames.length,
+        avg: avgMargin,
+        max: maxGame.margin,
+        maxMatchId: maxGame.matchId,
+        games: [...winGames].sort((a, b) => new Date(b.playedAt) - new Date(a.playedAt))
+      }
+    };
+  });
+}
+
+function showWinPointDiffTooltip(player, e) {
+  const tooltip = document.getElementById('playerOppTooltip');
+  if (!tooltip) return;
+
+  const details = player.winPointDiffDetails;
+  if (!details || !details.games || details.games.length === 0) {
+    tooltip.innerHTML = `
+      <div class="opp-tooltip-header">
+        <strong>${escapeHtml(player.name)}</strong>
+        <span>Average Point Differential for a Win</span>
+      </div>
+      <div class="opp-tooltip-empty">No detailed wins with VP data in this view.</div>
+    `;
+    tooltip.style.display = 'block';
+    positionPlayerOppTooltip(e);
+    return;
+  }
+
+  const maxShown = 8;
+  const shown = details.games.slice(0, maxShown);
+  const extraCount = details.games.length - shown.length;
+
+  const rowsHtml = shown.map(g => {
+    const dateStr = g.playedAt
+      ? new Date(g.playedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      : 'Match';
+    const isBest = g.matchId === details.maxMatchId;
+    const bestBadge = isBest ? '<span class="point-diff-max-badge">Best</span>' : '';
+    return `<div class="opp-tooltip-row">
+      <span class="opp-name">${escapeHtml(dateStr)} &bull; ${g.division}P${bestBadge}</span>
+      <span class="opp-meta">${g.winnerVp} vs ${g.otherAvgVp.toFixed(1)} avg (<strong>${formatSignedPointDiff(g.margin)}</strong>)</span>
+    </div>`;
+  }).join('') + (extraCount > 0 ? `<div class="opp-tooltip-more">+${extraCount} more detailed win${extraCount === 1 ? '' : 's'}</div>` : '');
+
+  tooltip.innerHTML = `
+    <div class="opp-tooltip-header">
+      <strong>${escapeHtml(player.name)} — Avg Point Differential for a Win</strong>
+      <span>${player.avgWinPointDiff} VP</span>
+    </div>
+    <div class="opp-tooltip-sub">
+      Detailed Wins: <strong>${details.count}</strong> &nbsp;|&nbsp; Avg: <strong>${player.avgWinPointDiff}</strong> &nbsp;|&nbsp; Max: <strong>${player.maxWinPointDiff}</strong>
+    </div>
+    <div class="opp-tooltip-list-title">Recent Win Point Differentials:</div>
+    <div class="opp-tooltip-list">${rowsHtml}</div>
+    <div class="opp-tooltip-more">1st place VPs minus avg VPs of all other players.</div>
+  `;
+
+  tooltip.style.display = 'block';
+  positionPlayerOppTooltip(e);
+}
+
 async function renderLeaderboard() {
   const baseEndpoint = activeTab === 'global' ? '/api/stats' : `/api/stats/${activeTab}`;
   const endpoint = `${baseEndpoint}?season=${encodeURIComponent(activeSeason)}`;
+  const matchesEndpoint = `/api/matches?season=${encodeURIComponent(activeSeason)}`;
   const tbody = document.getElementById('leaderboardBody');
-  tbody.innerHTML = '<tr><td colspan="12">Loading stats...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="16">Loading stats...</td></tr>';
 
   try {
-    const res = await fetch(endpoint);
-    const data = await res.json();
-    currentLeaderboardStats = data.playerStats || [];
+    const [statsRes, matchesRes] = await Promise.all([
+      fetch(endpoint),
+      fetch(matchesEndpoint)
+    ]);
+    const data = await statsRes.json();
+    const seasonMatches = matchesRes.ok ? await matchesRes.json() : matchesList;
+    if (Array.isArray(seasonMatches)) {
+      matchesList = seasonMatches;
+    }
+
+    currentLeaderboardStats = attachWinPointDiffStatsToLeaderboard(
+      data.playerStats || [],
+      matchesList,
+      activeTab
+    );
 
     if (activeTab === 'global' || data.seasonSummary) {
       renderSeasonSummary(data.seasonSummary, data.seasonMeta);
@@ -580,7 +1050,7 @@ async function renderLeaderboard() {
     updateSortHeadersUI();
     displayLeaderboardRows();
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="12">Error loading leaderboards.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="16">Error loading leaderboards.</td></tr>';
   }
 }
 
@@ -600,13 +1070,13 @@ async function renderCrownsAndLineage() {
       try {
         const gRes = await fetch('/api/gallery');
         galleryImages = await gRes.json();
-      } catch (e) {}
+      } catch (e) { }
     }
     if (allMatchesList.length === 0) {
       try {
         const mRes = await fetch('/api/matches');
         allMatchesList = await mRes.json();
-      } catch (e) {}
+      } catch (e) { }
     }
 
     function getPlayerPhotoUrl(playerName) {
@@ -1605,7 +2075,7 @@ function openMatchPhotosModal(matchId) {
             year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
           });
         }
-      } catch (e) {}
+      } catch (e) { }
 
       card.innerHTML = `
         <a href="${img.imageUrl}" target="_blank" title="Click to view full image">
@@ -3159,7 +3629,7 @@ async function openPlayerPhotoModal(preferredPlayerId = null) {
     try {
       const gRes = await fetch('/api/gallery');
       galleryImages = await gRes.json();
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (gallerySelect) {

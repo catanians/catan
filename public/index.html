@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>The Victor's Almanac</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261219c">
 </head>
 
 <body>
@@ -240,8 +240,12 @@
                 <th class="sortable" data-sort-col="wins" title="Click to sort">Wins <span class="sort-icon">↕</span></th>
                 <th class="sortable" data-sort-col="losses" title="Click to sort">Losses <span class="sort-icon">↕</span></th>
                 <th class="sortable" data-sort-col="winRate" title="Click to sort">Win Rate <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="powerScore" title="Rank &amp; Power Score: 60% Bayesian Win Rate + 40% Avg VPs (4+ games)">Power Score <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="avgOpponentStrength" title="Average global Power Score of opponents you face (higher = tougher table)">Avg Opp Score <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="avgWinOpponentStrength" title="Average global Power Score of opponents in games you WON (shows if wins were against tough or easy tables)">Win Opp Score <span class="sort-icon">↕</span></th>
                 <th class="sortable" data-sort-col="streak" title="Click to sort">Streak (Max) <span class="sort-icon">↕</span></th>
                 <th class="sortable" data-sort-col="avgVps" title="Click to sort">Avg VPs <span class="sort-icon">↕</span></th>
+                <th class="sortable" data-sort-col="avgWinPointDiff" title="Average VP difference between 1st place and the rest of the table in games won (detailed matches only)">Avg Point Diff(Win) <span class="sort-icon">↕</span></th>
                 <th class="sortable" data-sort-col="avgMiscPoints" title="Click to sort">Avg Misc <span class="sort-icon">↕</span></th>
                 <th class="sortable" data-sort-col="avgSettlements" title="Click to sort">Avg Settlements <span class="sort-icon">↕</span></th>
                 <th class="sortable" data-sort-col="avgCities" title="Click to sort">Avg Cities <span class="sort-icon">↕</span></th>
@@ -591,7 +595,10 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <!-- FLOATING PLAYER OPPONENTS TOOLTIP -->
+  <div id="playerOppTooltip" class="player-opp-tooltip" style="display: none;"></div>
+
+  <script src="app.js?v=20261219d"></script>
 </body>
 
 </html>
